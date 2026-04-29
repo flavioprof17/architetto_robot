@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>🤖 L'Architetto dei Robot</title>
+    <style>
+        :root {
+            --cyan: #00e5ff; --cyan-dark: #00b8d4;
+            --purple: #d500f9; --purple-dark: #aa00ff;
+            --orange: #ff9100; --orange-dark: #ff6d00;
+            --lava-1: #ff1744; --lava-2: #ff6d00; --lava-3: #ffab00;
+            --bg-dark: #0a0a1a; --bg-card: rgba(20, 20, 50, 0.85);
+            --text-light: #e8e8ff;
+            --success: #00e676; --error: #ff5252;
+            --glow-cyan: 0 0 15px rgba(0, 229, 255, 0.5);
+            --glow-purple: 0 0 15px rgba(213, 0, 249, 0.5);
+            --glow-orange: 0 0 15px rgba(255, 145, 0, 0.5);
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: 'Segoe UI', 'Arial Rounded MT Bold', system-ui, sans-serif;
+            background: var(--bg-dark); color: var(--text-light);
+            min-height:100vh; overflow-x:hidden; -webkit-user-select:none; user-select:none;
+        }
+        #bg-canvas { position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+        #game-container {
+            position:relative; z-index:1; max-width:900px; margin:0 auto; padding:12px;
+            min-height:100vh; display:flex; flex-direction:column; align-items:center;
+        }
+        .game-header { text-align:center; padding:8px 0 6px; width:100%; }
+        .game-header h1 {
+            font-size:clamp(1.3rem,3.5vw,2rem);
+            background:linear-gradient(135deg, var(--cyan), var(--purple), var(--orange));
+            -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+        }
+        .game-header .subtitle { font-size:clamp(0.7rem,1.8vw,0.85rem); color:rgba(232,232,255,0.5); margin-top:2px; }
+        .game-signature { text-align:center; padding:10px 0 16px; width:100%; }
+        .game-signature .sig-line { width:180px; height:1px; background:linear-gradient(90deg, transparent, rgba(0,229,255,0.3), transparent); margin:0 auto 6px; }
+        .game-signature .sig-text { font-size:clamp(0.7rem,1.6vw,0.85rem); color:rgba(232,232,255,0.35); font-style:italic; letter-spacing:1px; }
+        .game-signature .sig-text .sig-name { color:rgba(0,229,255,0.6); font-style:normal; font-weight:600; }
+
+        .level-indicator { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; margin-bottom:10px; padding:6px 16px; background:rgba(0,229,255,0.08); border:1px solid rgba(0,229,255,0.2); border-radius:20px; font-size:clamp(0.75rem,1.8vw,0.9rem); }
+        .level-indicator .level-num { background:var(--cyan); color:var(--bg-dark); width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:0.8rem; }
+        .level-progress { display:flex; gap:4px; margin-left:8px; }
+        .level-dot { width:10px; height:10px; border-radius:50%; background:rgba(232,232,255,0.15); border:1px solid rgba(232,232,255,0.2); transition:all 0.3s; }
+        .level-dot.completed { background:var(--success); border-color:var(--success); }
+        .level-dot.current { background:var(--cyan); border-color:var(--cyan); box-shadow:0 0 8px var(--cyan); }
+
+        .game-screen { display:none; width:100%; flex-direction:column; align-items:center; animation:fadeIn 0.4s ease; }
+        .game-screen.active { display:flex; }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(15px); } to { opacity:1; transform:translateY(0); } }
+
+        .briefing-card, .result-card, .review-card { background:var(--bg-card); border-radius:24px; padding:clamp(20px,4vw,36px); max-width:600px; width:100%; text-align:center; position:relative; overflow:hidden; }
+        .briefing-card { border:2px solid var(--cyan); box-shadow:var(--glow-cyan); }
+        .result-card.win { border:2px solid var(--success); box-shadow:0 0 30px rgba(0,230,118,0.3); }
+        .result-card.lose { border:2px solid var(--error); box-shadow:0 0 30px rgba(255,82,82,0.3); }
+        .review-card { border:2px solid var(--orange); box-shadow:var(--glow-orange); }
+        .briefing-card::before, .review-card::before { content:''; position:absolute; top:-2px; left:-2px; right:-2px; bottom:-2px; background:linear-gradient(45deg, var(--cyan), transparent, var(--purple), transparent, var(--orange)); border-radius:24px; z-index:-1; opacity:0.2; animation:borderRotate 4s linear infinite; }
+        @keyframes borderRotate { 0%{filter:hue-rotate(0deg);} 100%{filter:hue-rotate(360deg);} }
+        .mission-icon { font-size:clamp(2.5rem,7vw,4.5rem); display:block; margin-bottom:10px; animation:bounce 2s ease infinite; }
+        @keyframes bounce { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-8px);} }
+        .briefing-card h2, .review-card h2 { font-size:clamp(1.2rem,2.8vw,1.6rem); color:var(--orange); margin-bottom:10px; }
+        .briefing-card p, .review-card p { font-size:clamp(0.85rem,2vw,1rem); line-height:1.6; color:rgba(232,232,255,0.8); margin-bottom:8px; }
+
+        .btn-primary { background:linear-gradient(135deg, var(--purple), var(--cyan-dark)); color:white; border:none; border-radius:16px; padding:12px 30px; font-size:clamp(0.9rem,2.2vw,1.1rem); font-weight:bold; cursor:pointer; transition:all 0.3s ease; box-shadow:var(--glow-purple); letter-spacing:1px; text-transform:uppercase; position:relative; overflow:hidden; margin:6px; }
+        .btn-primary:hover { transform:translateY(-2px) scale(1.03); box-shadow:0 0 25px rgba(213,0,249,0.6); }
+        .btn-primary:active { transform:translateY(0) scale(0.98); }
+        .btn-primary:disabled { opacity:0.4; cursor:not-allowed; transform:none!important; box-shadow:none!important; }
+        .btn-launch { background:linear-gradient(135deg, var(--orange), var(--lava-1)); box-shadow:var(--glow-orange); font-size:clamp(1rem,2.5vw,1.3rem); padding:14px 40px; margin-top:16px; }
+        .btn-launch:hover { box-shadow:0 0 25px rgba(255,145,0,0.6); }
+        .btn-retry { background:linear-gradient(135deg, var(--cyan-dark), var(--purple-dark)); box-shadow:var(--glow-cyan); }
+        .btn-review { background:linear-gradient(135deg, var(--orange), var(--orange-dark)); box-shadow:var(--glow-orange); }
+
+        .planning-title { font-size:clamp(1rem,2.3vw,1.3rem); color:var(--cyan); text-align:center; margin-bottom:10px; }
+        .planning-title span { color:var(--orange); }
+        .difficulty-badge { display:inline-block; padding:3px 10px; border-radius:10px; font-size:0.75rem; font-weight:bold; margin-left:8px; }
+        .diff-hard { background:rgba(255,82,82,0.2); color:#ff5252; border:1px solid rgba(255,82,82,0.4); }
+        .diff-extreme { background:rgba(213,0,249,0.2); color:#d500f9; border:1px solid rgba(213,0,249,0.4); animation: pulse 1.5s ease infinite; }
+
+        .scene-container { width:100%; max-width:700px; border-radius:20px; overflow:hidden; position:relative; height:clamp(160px,24vw,220px); }
+        .scene-container.lava { border:2px solid rgba(255,23,68,0.4); background:linear-gradient(180deg, #1a0a0a 0%, #2d0a0a 30%, #4a1500 60%, #ff1744 80%, #ff6d00 100%); }
+        .scene-container.sky { border:2px solid rgba(128,216,255,0.4); background:linear-gradient(180deg, #0d47a1 0%, #1565c0 30%, #42a5f5 60%, #bbdefb 80%, #e3f2fd 100%); }
+        .scene-container.space { border:2px solid rgba(26,35,126,0.6); background:linear-gradient(180deg, #000010 0%, #0a0a2e 40%, #1a1a4e 70%, #2a2a6e 100%); }
+        .scene-container.ocean { border:2px solid rgba(2,119,189,0.4); background:linear-gradient(180deg, #01579b 0%, #0277bd 30%, #0288d1 60%, #039be5 80%, #4fc3f7 100%); }
+        .scene-container.mountain { border:2px solid rgba(46,125,50,0.4); background:linear-gradient(180deg, #1b5e20 0%, #2e7d32 20%, #388e3c 40%, #e8eaf6 70%, #c5cae9 100%); }
+        .scene-container.factory { border:2px solid rgba(120,120,120,0.4); background:linear-gradient(180deg, #263238 0%, #37474f 30%, #455a64 60%, #546e7a 80%, #78909c 100%); }
+        .scene-container.lab { border:2px solid rgba(0,230,118,0.4); background:linear-gradient(180deg, #0d1b2a 0%, #1b2838 30%, #1a2a3a 60%, #243447 80%, #3a5068 100%); }
+        .scene-container.castle { border:2px solid rgba(255,145,0,0.4); background:linear-gradient(180deg, #1a0a00 0%, #2d1500 30%, #4a2500 60%, #6d3a00 80%, #8b4513 100%); }
+        .scene-container svg.scene-bg { width:100%; height:100%; display:block; }
+
+        .robot-preview { position:absolute; bottom:15%; left:8%; z-index:5; }
+        .robot-preview.cross-lava { animation: crossLava 3s ease-in-out forwards; }
+        @keyframes crossLava {
+            0%{left:8%;transform:translateY(0) rotate(0);} 20%{transform:translateY(-12px) rotate(-3deg);}
+            40%{left:40%;transform:translateY(-8px) rotate(2deg);} 60%{transform:translateY(-15px) rotate(-2deg);}
+            80%{left:60%;transform:translateY(-5px) rotate(1deg);} 100%{left:72%;transform:translateY(0) rotate(0);}
+        }
+        .robot-preview.cross-sky { animation: crossSky 3.5s ease-in-out forwards; }
+        @keyframes crossSky {
+            0%{left:8%;bottom:15%;transform:rotate(0);} 15%{bottom:40%;transform:rotate(-8deg);}
+            35%{left:35%;bottom:55%;transform:rotate(-5deg);} 55%{left:50%;bottom:35%;transform:rotate(5deg);}
+            75%{left:65%;bottom:45%;transform:rotate(-3deg);} 100%{left:72%;bottom:20%;transform:rotate(0);}
+        }
+        .robot-preview.cross-space { animation: crossSpace 3s ease-in-out forwards; }
+        @keyframes crossSpace {
+            0%{left:8%;transform:translate(0,0) rotate(0);} 25%{left:35%;transform:translate(0,-20px) rotate(5deg);}
+            50%{left:55%;transform:translate(0,15px) rotate(-5deg);} 75%{left:65%;transform:translate(0,-10px) rotate(3deg);}
+            100%{left:72%;transform:translate(0,0) rotate(0);}
+        }
+        .robot-preview.cross-ocean { animation: crossOcean 3.5s ease-in-out forwards; }
+        @keyframes crossOcean {
+            0%{left:8%;transform:translate(0,0) rotate(0) scale(1);} 20%{transform:translate(0,-15px) rotate(-5deg) scale(1.02);}
+            40%{left:40%;transform:translate(0,8px) rotate(3deg) scale(0.98);} 60%{transform:translate(0,-10px) rotate(-4deg) scale(1.03);}
+            80%{left:60%;transform:translate(0,5px) rotate(2deg) scale(1);} 100%{left:72%;transform:translate(0,0) rotate(0) scale(1);}
+        }
+        .robot-preview.cross-mountain { animation: crossMountain 3.5s ease-in-out forwards; }
+        @keyframes crossMountain {
+            0%{left:8%;bottom:15%;transform:rotate(0) scale(1);} 25%{left:30%;bottom:30%;transform:rotate(-8deg) scale(0.95);}
+            50%{left:50%;bottom:45%;transform:rotate(3deg) scale(0.9);} 75%{left:60%;bottom:35%;transform:rotate(-5deg) scale(0.92);}
+            100%{left:72%;bottom:25%;transform:rotate(0) scale(1);}
+        }
+        .robot-preview.cross-factory { animation: crossFactory 3s ease-in-out forwards; }
+        @keyframes crossFactory {
+            0%{left:8%;transform:translateX(0) rotate(0);} 20%{transform:translateX(15px) rotate(-2deg);}
+            40%{left:35%;transform:translateX(25px) rotate(2deg);} 60%{left:50%;transform:translateX(10px) rotate(-1deg);}
+            80%{left:62%;transform:translateX(5px) rotate(1deg);} 100%{left:72%;transform:translateX(0) rotate(0);}
+        }
+        .robot-preview.cross-lab { animation: crossLab 3s ease-in-out forwards; }
+        @keyframes crossLab {
+            0%{left:8%;transform:translate(0,0) scale(1);opacity:1;} 25%{left:30%;transform:translate(0,-5px) scale(0.95);opacity:0.8;}
+            50%{left:45%;transform:translate(5px,0) scale(0.9);opacity:0.6;} 75%{left:60%;transform:translate(0,-3px) scale(0.95);opacity:0.8;}
+            100%{left:72%;transform:translate(0,0) scale(1);opacity:1;}
+        }
+        .robot-preview.cross-castle { animation: crossCastle 3.5s ease-in-out forwards; }
+        @keyframes crossCastle {
+            0%{left:8%;bottom:15%;transform:rotate(0) scale(1);} 20%{left:25%;bottom:25%;transform:rotate(-5deg) scale(0.95);}
+            40%{left:40%;bottom:40%;transform:rotate(3deg) scale(0.9);} 60%{left:52%;bottom:30%;transform:rotate(-4deg) scale(0.92);}
+            80%{left:62%;bottom:22%;transform:rotate(2deg) scale(0.98);} 100%{left:72%;bottom:18%;transform:rotate(0) scale(1);}
+        }
+        .robot-preview.failing { animation: robotFail 1.5s ease forwards; }
+        @keyframes robotFail {
+            0%{transform:rotate(0);} 20%{transform:rotate(-15deg) translateY(-20px);}
+            40%{transform:rotate(10deg) translateY(-10px);} 60%{transform:rotate(-20deg) translateY(30px);opacity:0.7;}
+            80%{transform:rotate(15deg) translateY(20px);opacity:0.4;} 100%{transform:rotate(30deg) translateY(40px);opacity:0;}
+        }
+
+        .level-transition { position:fixed; top:0; left:0; width:100%; height:100%; z-index:2000; display:none; align-items:center; justify-content:center; flex-direction:column; }
+        .level-transition.active { display:flex; }
+        .level-transition-overlay { position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(10,10,26,0.95); }
+        .level-transition-content { position:relative; z-index:1; text-align:center; animation:transContentIn 0.6s ease forwards; }
+        @keyframes transContentIn { from{opacity:0;transform:scale(0.5) rotateY(90deg);} to{opacity:1;transform:scale(1) rotateY(0);} }
+        .level-transition-content .trans-icon { font-size:clamp(3rem,8vw,5rem); display:block; margin-bottom:12px; }
+        .level-transition-content .trans-title { font-size:clamp(1.5rem,4vw,2.5rem); background:linear-gradient(135deg, var(--cyan), var(--purple), var(--orange)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; margin-bottom:8px; }
+        .level-transition-content .trans-subtitle { font-size:clamp(0.9rem,2vw,1.1rem); color:rgba(232,232,255,0.6); }
+        .level-transition-content .trans-progress { margin-top:16px; width:200px; height:4px; background:rgba(232,232,255,0.1); border-radius:2px; overflow:hidden; }
+        .level-transition-content .trans-progress-bar { height:100%; background:linear-gradient(90deg, var(--cyan), var(--purple)); border-radius:2px; animation:transProgress 2s ease-in-out forwards; }
+        @keyframes transProgress { from{width:0;} to{width:100%;} }
+        .trans-robot { animation: transRobotBounce 1s ease infinite; }
+        @keyframes transRobotBounce { 0%,100%{transform:translateY(0) scale(1);} 50%{transform:translateY(-15px) scale(1.05);} }
+        .trans-robot svg { filter:drop-shadow(0 0 20px rgba(0,229,255,0.5)); }
+        .trans-particle { position:absolute; width:4px; height:4px; border-radius:50%; animation:transParticle 1.5s ease-in-out infinite; }
+        @keyframes transParticle { 0%,100%{opacity:0;transform:translate(0,0) scale(0);} 50%{opacity:1;transform:translate(var(--tx),var(--ty)) scale(1);} }
+
+        .slots-container { display:flex; flex-direction:column; gap:10px; width:100%; max-width:500px; margin:12px 0; }
+        .slot-row { display:flex; align-items:center; gap:10px; }
+        .slot-label { font-size:clamp(0.75rem,1.8vw,0.9rem); color:var(--cyan); min-width:32px; text-align:center; font-weight:bold; background:rgba(0,229,255,0.1); border:1px solid rgba(0,229,255,0.3); border-radius:12px; padding:6px; }
+        .drop-slot { flex:1; min-height:65px; border:2px dashed rgba(213,0,249,0.4); border-radius:16px; background:rgba(213,0,249,0.05); display:flex; align-items:center; justify-content:center; transition:all 0.3s ease; position:relative; padding:8px; }
+        .drop-slot.drag-over { border-color:var(--cyan); background:rgba(0,229,255,0.15); box-shadow:var(--glow-cyan); transform:scale(1.02); }
+        .drop-slot.filled { border-style:solid; border-color:var(--purple); background:rgba(213,0,249,0.1); }
+        .drop-slot.filled.correct { border-color:var(--success); background:rgba(0,230,118,0.1); }
+        .drop-slot.filled.wrong { border-color:var(--error); background:rgba(255,82,82,0.1); }
+        .drop-slot.filled.distractor-placed { border-color:#ff5252; background:rgba(255,82,82,0.15); animation:slotShake 0.5s ease; }
+        @keyframes slotShake { 0%,100%{transform:translateX(0);} 20%{transform:translateX(-5px);} 40%{transform:translateX(5px);} 60%{transform:translateX(-3px);} 80%{transform:translateX(3px);} }
+        .slot-placeholder { color:rgba(232,232,255,0.3); font-size:0.8rem; pointer-events:none; }
+
+        .components-pool { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; width:100%; max-width:650px; padding:14px; background:rgba(20,20,50,0.6); border-radius:20px; border:1px solid rgba(0,229,255,0.2); margin-bottom:12px; }
+        .component-card { width:clamp(110px,20vw,145px); background:var(--bg-card); border:2px solid rgba(0,229,255,0.3); border-radius:14px; padding:10px; cursor:grab; transition:all 0.3s ease; text-align:center; touch-action:none; position:relative; z-index:10; -webkit-user-drag:none; }
+        .component-card:hover { transform:translateY(-3px) scale(1.05); border-color:var(--cyan); box-shadow:var(--glow-cyan); }
+        .component-card:active { cursor:grabbing; }
+        .component-card.dragging { opacity:0.25; transform:scale(0.9); filter:grayscale(0.5); pointer-events:none; }
+        .component-card.placed { opacity:0.2; pointer-events:none; transform:scale(0.85); filter:grayscale(0.8); }
+        .component-card.distractor-card { border-color:rgba(255,82,82,0.6); background:rgba(255,82,82,0.08); }
+        .component-card.distractor-card:hover { border-color:#ff5252; box-shadow:0 0 15px rgba(255,82,82,0.4); }
+        .component-card.distractor-card .comp-name { color:#ff8a80; }
+        .drag-clone { position:fixed; z-index:9999; pointer-events:none; opacity:0.9; transform:scale(1.1) rotate(-2deg); filter:drop-shadow(0 0 12px rgba(0,229,255,0.6)); transition:none; }
+        .component-card svg { width:50px; height:50px; margin-bottom:4px; }
+        .component-card .comp-name { font-size:clamp(0.65rem,1.5vw,0.8rem); color:var(--text-light); font-weight:600; line-height:1.3; }
+        .component-card .comp-desc { font-size:clamp(0.55rem,1.2vw,0.68rem); color:rgba(232,232,255,0.45); margin-top:2px; }
+        .drop-slot .component-card { width:100%; cursor:default; border-color:var(--purple); background:transparent; }
+        .drop-slot .component-card:hover { transform:none; box-shadow:none; }
+        .drop-slot .component-card svg { width:35px; height:35px; }
+        .drop-slot .component-card .comp-name { font-size:0.7rem; }
+        .drop-slot .component-card .comp-desc { display:none; }
+        .remove-btn { position:absolute; top:-7px; right:-7px; width:22px; height:22px; border-radius:50%; background:var(--error); color:white; border:2px solid var(--bg-dark); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:bold; transition:all 0.2s; z-index:20; line-height:1; }
+        .remove-btn:hover { transform:scale(1.2); background:#ff1744; }
+
+        .progress-bar { display:flex; gap:6px; align-items:center; margin-bottom:8px; }
+        .progress-dot { width:14px; height:14px; border-radius:50%; background:rgba(232,232,255,0.15); border:2px solid rgba(232,232,255,0.2); transition:all 0.3s; }
+        .progress-dot.filled { background:var(--purple); border-color:var(--purple); box-shadow:0 0 8px var(--purple); }
+        .progress-line { width:24px; height:2px; background:rgba(232,232,255,0.15); }
+        .progress-line.filled { background:var(--purple); }
+        .hint-box { background:rgba(255,145,0,0.1); border:1px solid rgba(255,145,0,0.3); border-radius:12px; padding:8px 14px; font-size:clamp(0.7rem,1.6vw,0.85rem); color:var(--orange); text-align:center; max-width:500px; width:100%; margin-bottom:8px; }
+
+        .result-icon { font-size:clamp(2.5rem,7vw,4rem); display:block; margin-bottom:10px; }
+        .result-card h2 { font-size:clamp(1.3rem,3vw,1.8rem); margin-bottom:10px; }
+        .result-card.win h2 { color:var(--success); }
+        .result-card.lose h2 { color:var(--error); }
+        .result-card p { font-size:clamp(0.85rem,1.8vw,1rem); line-height:1.6; color:rgba(232,232,255,0.8); margin-bottom:16px; }
+        .stars-display { display:flex; justify-content:center; gap:6px; margin:12px 0; }
+        .star { font-size:1.8rem; opacity:0.2; transition:all 0.5s ease; }
+        .star.earned { opacity:1; animation:starPop 0.5s ease forwards; }
+        @keyframes starPop { 0%{transform:scale(0) rotate(-180deg);} 60%{transform:scale(1.3) rotate(10deg);} 100%{transform:scale(1) rotate(0deg);} }
+        .result-buttons { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+
+        .loading-text { font-size:clamp(0.9rem,2.2vw,1.2rem); color:var(--orange); margin-top:14px; animation:pulse 1s ease infinite; text-align:center; }
+        @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+
+        .review-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:500; display:none; align-items:center; justify-content:center; padding:20px; animation:fadeIn 0.3s ease; }
+        .review-overlay.active { display:flex; }
+        .review-steps { display:flex; flex-direction:column; gap:10px; width:100%; max-width:420px; margin:16px 0; }
+        .review-step { display:flex; align-items:center; gap:12px; background:rgba(255,145,0,0.08); border:1px solid rgba(255,145,0,0.2); border-radius:14px; padding:10px 14px; opacity:0; transform:translateX(-30px); transition:all 0.4s ease; }
+        .review-step.visible { opacity:1; transform:translateX(0); }
+        .review-step .step-num { background:var(--orange); color:var(--bg-dark); width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:0.9rem; flex-shrink:0; }
+        .review-step svg { width:40px; height:40px; flex-shrink:0; }
+        .review-step .step-info { text-align:left; }
+        .review-step .step-info .step-name { font-size:0.85rem; font-weight:600; color:var(--text-light); }
+        .review-step .step-info .step-desc { font-size:0.7rem; color:rgba(232,232,255,0.5); }
+
+        .confetti-container { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:1000; overflow:hidden; }
+        .confetti { position:absolute; width:10px; height:10px; border-radius:2px; animation:confettiFall linear forwards; }
+        @keyframes confettiFall { 0%{transform:translateY(-10vh) rotate(0deg);opacity:1;} 100%{transform:translateY(110vh) rotate(720deg);opacity:0;} }
+        .env-particle { position:absolute; pointer-events:none; }
+
+        @keyframes lavaWave { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-5px);} }
+        .lava-wave { animation:lavaWave 2s ease-in-out infinite; }
+        .lava-wave-2 { animation:lavaWave 2.5s ease-in-out infinite 0.5s; }
+
+        @media (max-width:600px) {
+            .slot-row { flex-direction:column; gap:3px; }
+            .slot-label { width:100%; min-width:auto; }
+            .drop-slot { min-height:55px; }
+            .component-card { width:45%; }
+            .component-card svg { width:40px; height:40px; }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="bg-canvas"></canvas>
+    <div id="game-container">
+        <header class="game-header">
+            <h1>🤖 L'Architetto dei Robot</h1>
+            <p class="subtitle">Pianifica • Costruisci • Conquista!</p>
+        </header>
+        <div class="game-signature">
+            <div class="sig-line"></div>
+            <div class="sig-text"><span class="sig-icon">👨‍🏫</span>by <span class="sig-name">Prof. Flavio</span></div>
+        </div>
+        <div class="level-indicator" id="level-indicator">
+            <span class="level-num" id="level-num">1</span>
+            <span id="level-name">Fiume di Lava</span>
+            <div class="level-progress" id="level-progress"></div>
+        </div>
+        <div id="screen-briefing" class="game-screen active">
+            <div class="briefing-card" id="briefing-content"></div>
+        </div>
+        <div id="screen-planning" class="game-screen">
+            <p class="planning-title" id="planning-title"></p>
+            <div class="progress-bar" id="progress-bar"></div>
+            <div class="scene-container" id="scene-container">
+                <svg class="scene-bg" id="scene-svg" viewBox="0 0 700 200" preserveAspectRatio="none"></svg>
+                <div class="robot-preview" id="scene-robot"></div>
+            </div>
+            <div class="slots-container" id="slots-container"></div>
+            <div class="components-pool" id="components-pool"></div>
+            <div class="hint-box"><span>💡</span> <span id="hint-text"></span></div>
+            <button class="btn-primary btn-launch" id="btn-launch" disabled>🚀 LANCIA MISSIONE</button>
+        </div>
+        <div id="screen-animation" class="game-screen">
+            <div class="scene-container" id="anim-scene-container">
+                <svg class="scene-bg" id="anim-svg" viewBox="0 0 700 200" preserveAspectRatio="none"></svg>
+                <div class="robot-preview" id="anim-robot"></div>
+            </div>
+            <p class="loading-text" id="anim-text"></p>
+        </div>
+        <div id="screen-result" class="game-screen">
+            <div class="result-card" id="result-card">
+                <span class="result-icon" id="result-icon"></span>
+                <div class="stars-display" id="stars-display"></div>
+                <h2 id="result-title"></h2>
+                <p id="result-message"></p>
+                <div class="result-buttons" id="result-buttons"></div>
+            </div>
+        </div>
+    </div>
+    <div class="review-overlay" id="review-overlay">
+        <div class="review-card">
+            <span class="mission-icon" style="animation:none;">📋</span>
+            <h2>Rivedi la Sequenza Corretta</h2>
+            <p>Memorizza l'ordine giusto per assemblare il robot!</p>
+            <div class="review-steps" id="review-steps"></div>
+            <div style="margin-top:16px;">
+                <button class="btn-primary btn-review" onclick="Game.closeReview()">✅ HO CAPITO, RIPROVO!</button>
+            </div>
+        </div>
+    </div>
+    <div class="level-transition" id="level-transition">
+        <div class="level-transition-overlay"></div>
+        <div class="level-transition-content" id="trans-content"></div>
+    </div>
+    <div class="confetti-container" id="confetti-container"></div>
+
+    <script>
+    /* ================================================================
+       L'ARCHITETTO DEI ROBOT — VERSIONE COMPLETA E CORRETTA
+       ================================================================ */
+    const AudioSystem = (() => {
+        let ctx = null;
+        function getCtx() {
+            if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (ctx.state === 'suspended') ctx.resume();
+            return ctx;
+        }
+        function tone(freq, dur, type, vol) {
+            type = type || 'square'; vol = vol || 0.12;
+            try {
+                const c = getCtx(), o = c.createOscillator(), g = c.createGain();
+                o.type = type; o.frequency.setValueAtTime(freq, c.currentTime);
+                g.gain.setValueAtTime(vol, c.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+                o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + dur);
+            } catch(e) {}
+        }
+        return {
+            click: function(){ tone(800,0.06,'sine',0.08); },
+            drop: function(){ tone(523,0.08,'sine',0.1); setTimeout(function(){tone(659,0.08,'sine',0.08);},70); },
+            remove: function(){ tone(400,0.08,'triangle',0.08); },
+            launch: function(){ tone(300,0.12,'sawtooth',0.1); setTimeout(function(){tone(450,0.12,'sawtooth',0.1);},80); setTimeout(function(){tone(600,0.15,'sawtooth',0.1);},160); },
+            win: function(){ var n=[523,659,784,1047]; n.forEach(function(v,i){setTimeout(function(){tone(v,0.25,'sine',0.12);},i*120);}); },
+            lose: function(){ var n=[400,350,300,250]; n.forEach(function(v,i){setTimeout(function(){tone(v,0.25,'sawtooth',0.08);},i*180);}); },
+            sparkle: function(){ tone(1200,0.08,'sine',0.06); setTimeout(function(){tone(1500,0.06,'sine',0.05);},40); },
+            review: function(){ var n=[440,554,659]; n.forEach(function(v,i){setTimeout(function(){tone(v,0.2,'sine',0.1);},i*100);}); },
+            transition: function(){ var n=[300,450,600,750,900]; n.forEach(function(v,i){setTimeout(function(){tone(v,0.15,'sine',0.1);},i*100);}); },
+            distractor: function(){ tone(200,0.2,'sawtooth',0.1); setTimeout(function(){tone(150,0.3,'sawtooth',0.08);},100); }
+        };
+    })();
+
+    /* SVG robot per ogni livello */
+    var ROBOT_SVG = {
+        lava: '<svg width="70" height="90" viewBox="0 0 70 90">'
+            +'<rect x="10" y="62" width="50" height="18" rx="4" fill="#455a64" stroke="#78909c" stroke-width="1.5"/>'
+            +'<circle cx="22" cy="80" r="7" fill="#37474f" stroke="#78909c" stroke-width="2"/>'
+            +'<circle cx="48" cy="80" r="7" fill="#37474f" stroke="#78909c" stroke-width="2"/>'
+            +'<rect x="16" y="30" width="38" height="34" rx="5" fill="#78909c"/><rect x="18" y="32" width="34" height="30" rx="4" fill="#546e7a"/>'
+            +'<path d="M35 38 L40 44 L40 52 L35 56 L30 52 L30 44 Z" fill="none" stroke="#00e5ff" stroke-width="1.2" opacity="0.7"/>'
+            +'<rect x="24" y="12" width="22" height="20" rx="4" fill="#90a4ae"/>'
+            +'<circle cx="31" cy="21" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.3;1" dur="1s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="39" cy="21" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.3;1" dur="1s" repeatCount="indefinite"/></circle>'
+            +'<rect x="26" y="3" width="18" height="11" rx="3" fill="#ff9100"/>'
+            +'<polygon points="30,3 35,-3 40,3" fill="#ff6d00"><animate attributeName="points" values="30,3 35,-3 40,3; 32,3 35,-6 38,3; 30,3 35,-3 40,3" dur="0.4s" repeatCount="indefinite"/></polygon>'
+            +'<ellipse cx="35" cy="6" rx="5" ry="4" fill="#ffab00" opacity="0.5"><animate attributeName="ry" values="4;6;4" dur="0.4s" repeatCount="indefinite"/></ellipse></svg>',
+
+        sky: '<svg width="70" height="90" viewBox="0 0 70 90">'
+            +'<rect x="10" y="62" width="50" height="18" rx="4" fill="#455a64" stroke="#78909c" stroke-width="1.5"/>'
+            +'<circle cx="22" cy="80" r="7" fill="#37474f" stroke="#78909c" stroke-width="2"/>'
+            +'<circle cx="48" cy="80" r="7" fill="#37474f" stroke="#78909c" stroke-width="2"/>'
+            +'<rect x="16" y="30" width="38" height="34" rx="5" fill="#78909c"/><rect x="18" y="32" width="34" height="30" rx="4" fill="#546e7a"/>'
+            +'<rect x="24" y="12" width="22" height="20" rx="4" fill="#90a4ae"/>'
+            +'<circle cx="31" cy="21" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.4;1" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="39" cy="21" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.4;1" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<line x1="35" y1="12" x2="12" y2="0" stroke="#90a4ae" stroke-width="2.5" stroke-linecap="round"/>'
+            +'<line x1="35" y1="12" x2="58" y2="0" stroke="#90a4ae" stroke-width="2.5" stroke-linecap="round"/>'
+            +'<circle cx="12" cy="0" r="7" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.6"><animateTransform attributeName="transform" type="rotate" values="0 12 0;360 12 0" dur="0.5s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="58" cy="0" r="7" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.6"><animateTransform attributeName="transform" type="rotate" values="0 58 0;360 58 0" dur="0.5s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="35" cy="12" r="3" fill="#ff9100"/></svg>',
+
+        space: '<svg width="70" height="90" viewBox="0 0 70 90">'
+            +'<rect x="10" y="62" width="50" height="18" rx="4" fill="#455a64" stroke="#78909c" stroke-width="1.5"/>'
+            +'<circle cx="22" cy="80" r="7" fill="#37474f" stroke="#78909c" stroke-width="2"/>'
+            +'<circle cx="48" cy="80" r="7" fill="#37474f" stroke="#78909c" stroke-width="2"/>'
+            +'<rect x="16" y="30" width="38" height="34" rx="5" fill="#78909c"/><rect x="18" y="32" width="34" height="30" rx="4" fill="#546e7a"/>'
+            +'<rect x="24" y="12" width="22" height="20" rx="4" fill="#90a4ae"/>'
+            +'<circle cx="31" cy="21" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.2;1" dur="1.5s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="39" cy="21" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.2;1" dur="1.5s" repeatCount="indefinite"/></circle>'
+            +'<path d="M35 36 L42 42 L42 50 L35 55 L28 50 L28 42 Z" fill="none" stroke="#00e5ff" stroke-width="1" opacity="0.5"/>'
+            +'<rect x="0" y="35" width="12" height="18" rx="2" fill="#1a237e" stroke="#5c6bc0" stroke-width="1"/>'
+            +'<rect x="58" y="35" width="12" height="18" rx="2" fill="#1a237e" stroke="#5c6bc0" stroke-width="1"/>'
+            +'<line x1="35" y1="12" x2="35" y2="2" stroke="#ff9100" stroke-width="1.5"/>'
+            +'<circle cx="35" cy="1" r="2" fill="#ff9100"><animate attributeName="r" values="2;3;2" dur="1s" repeatCount="indefinite"/></circle>'
+            +'<polygon points="25,80 35,95 45,80" fill="#ff9100" opacity="0.7"><animate attributeName="points" values="25,80 35,95 45,80; 28,80 35,88 42,80; 25,80 35,95 45,80" dur="0.3s" repeatCount="indefinite"/></polygon></svg>',
+
+        ocean: '<svg width="70" height="90" viewBox="0 0 70 90">'
+            +'<ellipse cx="35" cy="62" rx="25" ry="10" fill="#37474f" stroke="#546e7a" stroke-width="1.5"/>'
+            +'<rect x="10" y="52" width="50" height="12" rx="3" fill="#455a64" stroke="#546e7a" stroke-width="1"/>'
+            +'<rect x="16" y="30" width="38" height="24" rx="5" fill="#78909c"/><rect x="18" y="32" width="34" height="20" rx="4" fill="#546e7a"/>'
+            +'<rect x="24" y="14" width="22" height="18" rx="4" fill="#90a4ae"/>'
+            +'<circle cx="31" cy="22" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="39" cy="22" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></circle>'
+            +'<ellipse cx="10" cy="56" rx="8" ry="5" fill="none" stroke="#80d8ff" stroke-width="1.5" opacity="0.7"><animateTransform attributeName="transform" type="rotate" values="0 10 56;360 10 56" dur="0.6s" repeatCount="indefinite"/></ellipse>'
+            +'<ellipse cx="60" cy="56" rx="8" ry="5" fill="none" stroke="#80d8ff" stroke-width="1.5" opacity="0.7"><animateTransform attributeName="transform" type="rotate" values="0 60 56;360 60 56" dur="0.6s" repeatCount="indefinite"/></ellipse>'
+            +'<circle cx="35" cy="40" r="6" fill="none" stroke="#00e5ff" stroke-width="1" opacity="0.4"><animate attributeName="r" values="6;10;6" dur="1.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.4;0;0.4" dur="1.5s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="35" cy="72" r="5" fill="#ffeb3b" opacity="0.7"><animate attributeName="opacity" values="0.7;1;0.7" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="35" cy="72" r="10" fill="#ffeb3b" opacity="0.15"><animate attributeName="r" values="10;14;10" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="20" cy="50" r="2" fill="white" opacity="0.4"><animate attributeName="cy" values="50;30;10" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.4;0.2;0" dur="2s" repeatCount="indefinite"/></circle></svg>',
+
+        mountain: '<svg width="70" height="90" viewBox="0 0 70 90">'
+            +'<rect x="5" y="65" width="60" height="16" rx="8" fill="#455a64" stroke="#546e7a" stroke-width="1.5"/>'
+            +'<circle cx="16" cy="73" r="6" fill="#37474f" stroke="#78909c" stroke-width="1.5"><animateTransform attributeName="transform" type="rotate" values="0 16 73;360 16 73" dur="1s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="54" cy="73" r="6" fill="#37474f" stroke="#78909c" stroke-width="1.5"><animateTransform attributeName="transform" type="rotate" values="0 54 73;360 54 73" dur="1s" repeatCount="indefinite"/></circle>'
+            +'<rect x="16" y="30" width="38" height="36" rx="5" fill="#78909c"/><rect x="18" y="32" width="34" height="32" rx="4" fill="#546e7a"/>'
+            +'<rect x="24" y="12" width="22" height="20" rx="4" fill="#90a4ae"/>'
+            +'<circle cx="31" cy="21" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.3;1" dur="1s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="39" cy="21" r="3" fill="#00e5ff"><animate attributeName="opacity" values="1;0.3;1" dur="1s" repeatCount="indefinite"/></circle>'
+            +'<polygon points="25,81 22,92 28,92" fill="#ff9100" stroke="#ff6d00" stroke-width="1"/>'
+            +'<polygon points="45,81 42,92 48,92" fill="#ff9100" stroke="#ff6d00" stroke-width="1"/>'
+            +'<rect x="0" y="38" width="10" height="16" rx="2" fill="#1b5e20" stroke="#4caf50" stroke-width="1"/><circle cx="5" cy="46" r="3" fill="#00e5ff"/>'
+            +'<line x1="60" y1="35" x2="68" y2="30" stroke="#78909c" stroke-width="2"/><circle cx="69" cy="29" r="2" fill="#ff9100"/></svg>',
+
+        factory: '<svg width="70" height="90" viewBox="0 0 70 90">'
+            +'<rect x="8" y="60" width="54" height="18" rx="4" fill="#37474f" stroke="#546e7a" stroke-width="1.5"/>'
+            +'<circle cx="20" cy="78" r="7" fill="#263238" stroke="#546e7a" stroke-width="2"><animateTransform attributeName="transform" type="rotate" values="0 20 78;360 20 78" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="50" cy="78" r="7" fill="#263238" stroke="#546e7a" stroke-width="2"><animateTransform attributeName="transform" type="rotate" values="0 50 78;360 50 78" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<rect x="14" y="28" width="42" height="34" rx="5" fill="#455a64"/><rect x="16" y="30" width="38" height="30" rx="4" fill="#37474f"/>'
+            +'<rect x="22" y="10" width="26" height="20" rx="4" fill="#546e7a"/>'
+            +'<circle cx="30" cy="19" r="3" fill="#ff9100"><animate attributeName="opacity" values="1;0.3;1" dur="0.6s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="40" cy="19" r="3" fill="#ff9100"><animate attributeName="opacity" values="1;0.3;1" dur="0.6s" repeatCount="indefinite"/></circle>'
+            +'<line x1="56" y1="40" x2="65" y2="30" stroke="#78909c" stroke-width="2.5" stroke-linecap="round"/><circle cx="66" cy="28" r="3" fill="#ff9100"/>'
+            +'<rect x="0" y="45" width="10" height="8" rx="2" fill="#78909c" stroke="#90a4ae" stroke-width="1"/>'
+            +'<circle cx="5" cy="49" r="2" fill="#90a4ae"><animateTransform attributeName="transform" type="rotate" values="0 5 49;360 5 49" dur="1s" repeatCount="indefinite"/></circle></svg>',
+
+        lab: '<svg width="70" height="90" viewBox="0 0 70 90">'
+            +'<rect x="10" y="62" width="50" height="18" rx="4" fill="#263238" stroke="#37474f" stroke-width="1.5"/>'
+            +'<circle cx="22" cy="80" r="7" fill="#1b2838" stroke="#37474f" stroke-width="2"/>'
+            +'<circle cx="48" cy="80" r="7" fill="#1b2838" stroke="#37474f" stroke-width="2"/>'
+            +'<rect x="16" y="30" width="38" height="34" rx="5" fill="#1a2a3a" stroke="#243447"/>'
+            +'<rect x="18" y="32" width="34" height="30" rx="4" fill="#0d1b2a"/>'
+            +'<rect x="24" y="12" width="22" height="20" rx="4" fill="#1a2a3a"/>'
+            +'<circle cx="31" cy="21" r="3" fill="#00e676"><animate attributeName="opacity" values="1;0.2;1" dur="1.2s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="39" cy="21" r="3" fill="#00e676"><animate attributeName="opacity" values="1;0.2;1" dur="1.2s" repeatCount="indefinite"/></circle>'
+            +'<path d="M16 30 Q25 25 35 28 Q45 25 54 30 L54 64 L16 64 Z" fill="none" stroke="#00e676" stroke-width="0.8" opacity="0.4"><animate attributeName="opacity" values="0.4;0.8;0.4" dur="2s" repeatCount="indefinite"/></path>'
+            +'<rect x="0" y="38" width="10" height="14" rx="2" fill="#00e676" opacity="0.5"/>'
+            +'<line x1="10" y1="40" x2="16" y2="40" stroke="#00e676" stroke-width="1.5" opacity="0.6"><animate attributeName="opacity" values="0.6;1;0.6" dur="1s" repeatCount="indefinite"/></line>'
+            +'<line x1="35" y1="12" x2="35" y2="4" stroke="#00e676" stroke-width="1.5"/>'
+            +'<circle cx="35" cy="3" r="2" fill="#00e676"><animate attributeName="r" values="2;3;2" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<path d="M58 35 Q62 40 58 45" fill="none" stroke="#00e676" stroke-width="1" opacity="0.3"><animate attributeName="opacity" values="0.3;0.7;0.3" dur="1.5s" repeatCount="indefinite"/></path></svg>',
+
+        castle: '<svg width="70" height="90" viewBox="0 0 70 90">'
+            +'<rect x="8" y="62" width="54" height="18" rx="4" fill="#4e342e" stroke="#6d4c41" stroke-width="1.5"/>'
+            +'<circle cx="22" cy="80" r="7" fill="#3e2723" stroke="#5d4037" stroke-width="2"><animateTransform attributeName="transform" type="rotate" values="0 22 80;360 22 80" dur="1.2s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="48" cy="80" r="7" fill="#3e2723" stroke="#5d4037" stroke-width="2"><animateTransform attributeName="transform" type="rotate" values="0 48 80;360 48 80" dur="1.2s" repeatCount="indefinite"/></circle>'
+            +'<rect x="14" y="28" width="42" height="36" rx="5" fill="#5d4037"/>'
+            +'<path d="M35 32 L44 38 L44 50 L35 58 L26 50 L26 38 Z" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.6"/>'
+            +'<rect x="16" y="30" width="38" height="32" rx="4" fill="#4e342e"/>'
+            +'<rect x="24" y="12" width="22" height="18" rx="4" fill="#6d4c41"/>'
+            +'<circle cx="31" cy="20" r="3" fill="#ff9100"><animate attributeName="opacity" values="1;0.3;1" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<circle cx="39" cy="20" r="3" fill="#ff9100"><animate attributeName="opacity" values="1;0.3;1" dur="0.8s" repeatCount="indefinite"/></circle>'
+            +'<line x1="56" y1="35" x2="65" y2="25" stroke="#78909c" stroke-width="2.5" stroke-linecap="round"/>'
+            +'<path d="M65 22 L68 25 L65 28 Z" fill="#ff9100"/>'
+            +'<rect x="0" y="42" width="10" height="12" rx="2" fill="#0288d1" stroke="#4fc3f7" stroke-width="1"/>'
+            +'<circle cx="12" cy="48" r="3" fill="#4fc3f7" opacity="0.5"><animate attributeName="r" values="3;5;3" dur="1s" repeatCount="indefinite"/></circle>'
+            +'<polygon points="30,64 28,72 32,72" fill="#ff9100"/><polygon points="40,64 38,72 42,72" fill="#ff9100"/></svg>'
+    };
+
+    /* ============================================================
+       DEFINIZIONE LIVELLI
+       ============================================================ */
+    var LEVELS = [
+        { id:'lava', name:'Fiume di Lava', icon:'\u{1F30B}', sceneClass:'lava', difficulty:1,
+          briefing:{ title:'Supera il Fiume di Lava!', text:'Un robot deve attraversare un pericoloso fiume di lava! Assembla i componenti nell\'ordine giusto.', hint:'Pensa: prima serve qualcosa su cui stare in piedi...' },
+          components:[
+            { id:'base_wheels', name:'Base con Ruote', desc:'Le fondamenta', order:0, svg:'<svg viewBox="0 0 50 50"><rect x="5" y="28" width="40" height="12" rx="4" fill="#455a64" stroke="#78909c" stroke-width="1.5"/><circle cx="15" cy="40" r="6" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><circle cx="35" cy="40" r="6" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><circle cx="15" cy="40" r="2" fill="#90a4ae"/><circle cx="35" cy="40" r="2" fill="#90a4ae"/></svg>' },
+            { id:'armor', name:'Corpo Corazzato', desc:'Protezione dal calore', order:1, svg:'<svg viewBox="0 0 50 50"><rect x="10" y="5" width="30" height="35" rx="5" fill="#546e7a" stroke="#78909c" stroke-width="1.5"/><rect x="14" y="9" width="22" height="27" rx="3" fill="#455a64"/><path d="M25 13 L31 20 L31 28 L25 33 L19 28 L19 20 Z" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.7"/></svg>' },
+            { id:'thruster', name:'Propulsore H\u2082', desc:'Spinta idrogeno', order:2, svg:'<svg viewBox="0 0 50 50"><rect x="15" y="3" width="20" height="25" rx="4" fill="#ff9100" stroke="#ff6d00" stroke-width="1.5"/><path d="M18 28 L15 40 L35 40 L32 28 Z" fill="#e65100"/><ellipse cx="25" cy="42" rx="7" ry="5" fill="#ffab00" opacity="0.8"/><ellipse cx="25" cy="43" rx="3" ry="3" fill="#fff176" opacity="0.9"/><text x="25" y="18" text-anchor="middle" font-size="8" fill="white" font-weight="bold">H\u2082</text></svg>' }
+          ],
+          sceneSvg: function(){ return '<defs><linearGradient id="skyLava" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1a0a0a"/><stop offset="50%" stop-color="#2d0a0a"/><stop offset="100%" stop-color="#4a1500"/></linearGradient><linearGradient id="lavaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff6d00"/><stop offset="50%" stop-color="#ff1744"/><stop offset="100%" stop-color="#ff9100"/></linearGradient></defs><rect width="700" height="120" fill="url(#skyLava)"/><rect x="0" y="90" width="70" height="110" fill="#3d2b1f" rx="4"/><rect x="630" y="90" width="70" height="110" fill="#3d2b1f" rx="4"/><g transform="translate(660,50)"><rect x="0" y="0" width="3" height="55" fill="#8d6e63"/><polygon points="3,0 25,8 3,16" fill="#00e676"/></g><ellipse class="lava-wave" cx="350" cy="170" rx="300" ry="45" fill="url(#lavaG)" opacity="0.9"/><ellipse class="lava-wave-2" cx="350" cy="175" rx="250" ry="35" fill="#ffab00" opacity="0.5"/><circle cx="180" cy="160" r="5" fill="#ffab00" opacity="0.5"><animate attributeName="cy" values="160;150;160" dur="2s" repeatCount="indefinite"/></circle><circle cx="350" cy="155" r="7" fill="#ff6d00" opacity="0.4"><animate attributeName="cy" values="155;145;155" dur="2.5s" repeatCount="indefinite"/></circle><circle cx="500" cy="162" r="4" fill="#ff9100" opacity="0.4"><animate attributeName="cy" values="162;153;162" dur="1.8s" repeatCount="indefinite"/></circle>'; },
+          correctMessage:'Il robot attraversa la lava grazie alla base resistente, alla corazza termica e al potente propulsore!' },
+
+        { id:'sky', name:'Volo tra le Nuvole', icon:'\u2601\uFE0F', sceneClass:'sky', difficulty:1,
+          briefing:{ title:'Vola Sopra le Montagne!', text:'Il robot deve volare sopra una catena montuosa. Assembla: prima la struttura base, poi le eliche, infine il navigatore.', hint:'Per volare servono le eliche, ma prima serve un corpo a cui attaccarle!' },
+          components:[
+            { id:'base_wheels', name:'Base con Ruote', desc:'Struttura portante', order:0, svg:'<svg viewBox="0 0 50 50"><rect x="5" y="28" width="40" height="12" rx="4" fill="#455a64" stroke="#78909c" stroke-width="1.5"/><circle cx="15" cy="40" r="6" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><circle cx="35" cy="40" r="6" fill="#37474f" stroke="#78909c" stroke-width="1.5"/></svg>' },
+            { id:'propellers', name:'Eliche Volanti', desc:'Sostentazione aria', order:1, svg:'<svg viewBox="0 0 50 50"><rect x="20" y="20" width="10" height="15" rx="2" fill="#78909c"/><line x1="25" y1="20" x2="8" y2="8" stroke="#90a4ae" stroke-width="2.5" stroke-linecap="round"/><line x1="25" y1="20" x2="42" y2="8" stroke="#90a4ae" stroke-width="2.5" stroke-linecap="round"/><circle cx="8" cy="8" r="5" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.6"/><circle cx="42" cy="8" r="5" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.6"/><circle cx="25" cy="18" r="3" fill="#ff9100"/></svg>' },
+            { id:'gps', name:'Navigatore GPS', desc:'Guida automatica', order:2, svg:'<svg viewBox="0 0 50 50"><rect x="12" y="8" width="26" height="34" rx="4" fill="#1a237e" stroke="#5c6bc0" stroke-width="1.5"/><circle cx="25" cy="22" r="8" fill="none" stroke="#00e5ff" stroke-width="1.5"/><circle cx="25" cy="22" r="3" fill="#00e5ff"/><line x1="25" y1="14" x2="25" y2="8" stroke="#5c6bc0" stroke-width="1"/><line x1="25" y1="30" x2="25" y2="36" stroke="#5c6bc0" stroke-width="1"/><line x1="17" y1="22" x2="11" y2="22" stroke="#5c6bc0" stroke-width="1"/><line x1="33" y1="22" x2="39" y2="22" stroke="#5c6bc0" stroke-width="1"/><text x="25" y="44" text-anchor="middle" font-size="6" fill="#78909c">GPS</text></svg>' }
+          ],
+          sceneSvg: function(){ return '<defs><linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0d47a1"/><stop offset="50%" stop-color="#42a5f5"/><stop offset="100%" stop-color="#e3f2fd"/></linearGradient></defs><rect width="700" height="200" fill="url(#skyG)"/><polygon points="0,200 100,80 200,200" fill="#37474f" opacity="0.6"/><polygon points="150,200 280,50 400,200" fill="#455a64" opacity="0.5"/><polygon points="350,200 500,70 620,200" fill="#37474f" opacity="0.6"/><polygon points="550,200 650,90 700,200" fill="#455a64" opacity="0.5"/><polygon points="90,90 100,80 110,90" fill="white" opacity="0.7"/><polygon points="270,60 280,50 290,60" fill="white" opacity="0.7"/><polygon points="490,80 500,70 510,80" fill="white" opacity="0.7"/><g opacity="0.7"><ellipse cx="120" cy="40" rx="40" ry="15" fill="white"/><ellipse cx="150" cy="35" rx="30" ry="12" fill="white"/><ellipse cx="90" cy="38" rx="25" ry="10" fill="white"/></g><g opacity="0.5"><ellipse cx="500" cy="55" rx="35" ry="12" fill="white"/><ellipse cx="530" cy="50" rx="25" ry="10" fill="white"/></g><g transform="translate(650,30)"><rect x="0" y="0" width="3" height="50" fill="#8d6e63"/><polygon points="3,0 22,7 3,14" fill="#ff9100"/></g>'; },
+          correctMessage:'Il robot decolla grazie alle eliche e naviga con il GPS sopra le montagne!' },
+
+        { id:'space', name:'Esplorazione Spaziale', icon:'\u{1F680}', sceneClass:'space', difficulty:2,
+          briefing:{ title:'Esplora lo Spazio Profondo!', text:'Il robot deve viaggiare nello spazio! 4 componenti da ordinare: base, scudo, pannello solare e antenna.', hint:'Nello spazio: prima la base, poi la protezione, l\'energia e infine le comunicazioni.' },
+          components:[
+            { id:'moon_base', name:'Base Lunare', desc:'Struttura spaziale', order:0, svg:'<svg viewBox="0 0 50 50"><rect x="8" y="30" width="34" height="10" rx="3" fill="#546e7a" stroke="#78909c" stroke-width="1.5"/><circle cx="16" cy="40" r="5" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><circle cx="34" cy="40" r="5" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><line x1="12" y1="30" x2="12" y2="22" stroke="#78909c" stroke-width="1.5"/><line x1="38" y1="30" x2="38" y2="22" stroke="#78909c" stroke-width="1.5"/><circle cx="12" cy="20" r="2" fill="#ff9100"/><circle cx="38" cy="20" r="2" fill="#ff9100"/></svg>' },
+            { id:'shield', name:'Scudo Termico', desc:'Protezione radiazioni', order:1, svg:'<svg viewBox="0 0 50 50"><path d="M25 5 L40 15 L40 30 Q40 42 25 48 Q10 42 10 30 L10 15 Z" fill="#1a237e" stroke="#5c6bc0" stroke-width="1.5"/><path d="M25 10 L35 18 L35 28 Q35 38 25 43 Q15 38 15 28 L15 18 Z" fill="none" stroke="#00e5ff" stroke-width="1" opacity="0.6"/><circle cx="25" cy="25" r="5" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.8"/></svg>' },
+            { id:'solar_panel', name:'Pannello Solare', desc:'Energia dal sole', order:2, svg:'<svg viewBox="0 0 50 50"><rect x="5" y="15" width="40" height="20" rx="2" fill="#1a237e" stroke="#5c6bc0" stroke-width="1.5"/><line x1="15" y1="15" x2="15" y2="35" stroke="#5c6bc0" stroke-width="0.8"/><line x1="25" y1="15" x2="25" y2="35" stroke="#5c6bc0" stroke-width="0.8"/><line x1="35" y1="15" x2="35" y2="35" stroke="#5c6bc0" stroke-width="0.8"/><line x1="5" y1="22" x2="45" y2="22" stroke="#5c6bc0" stroke-width="0.8"/><line x1="5" y1="28" x2="45" y2="28" stroke="#5c6bc0" stroke-width="0.8"/><rect x="22" y="35" width="6" height="8" fill="#78909c"/><rect x="10" y="8" width="8" height="7" rx="1" fill="#ff9100" opacity="0.7"/><rect x="32" y="8" width="8" height="7" rx="1" fill="#ff9100" opacity="0.7"/></svg>' },
+            { id:'antenna', name:'Antenna Cosmica', desc:'Comunicazioni', order:3, svg:'<svg viewBox="0 0 50 50"><rect x="22" y="25" width="6" height="18" rx="2" fill="#78909c"/><circle cx="25" cy="22" r="12" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.6"/><circle cx="25" cy="22" r="8" fill="none" stroke="#00e5ff" stroke-width="1" opacity="0.4"/><circle cx="25" cy="22" r="3" fill="#00e5ff"/><line x1="25" y1="10" x2="25" y2="4" stroke="#ff9100" stroke-width="1.5"/><circle cx="25" cy="3" r="2" fill="#ff9100"/></svg>' }
+          ],
+          sceneSvg: function(){ return '<defs><linearGradient id="spaceG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#000010"/><stop offset="50%" stop-color="#0a0a2e"/><stop offset="100%" stop-color="#1a1a4e"/></linearGradient></defs><rect width="700" height="200" fill="url(#spaceG)"/><circle cx="50" cy="30" r="1.5" fill="white" opacity="0.8"><animate attributeName="opacity" values="0.8;0.2;0.8" dur="2s" repeatCount="indefinite"/></circle><circle cx="150" cy="60" r="1" fill="white" opacity="0.6"><animate attributeName="opacity" values="0.6;0.1;0.6" dur="3s" repeatCount="indefinite"/></circle><circle cx="250" cy="20" r="1.5" fill="white" opacity="0.7"><animate attributeName="opacity" values="0.7;0.2;0.7" dur="2.5s" repeatCount="indefinite"/></circle><circle cx="380" cy="50" r="1" fill="white" opacity="0.5"><animate attributeName="opacity" values="0.5;0.1;0.5" dur="1.8s" repeatCount="indefinite"/></circle><circle cx="450" cy="25" r="2" fill="#ffab00" opacity="0.9"/><circle cx="450" cy="25" r="6" fill="#ffab00" opacity="0.15"/><circle cx="550" cy="70" r="1.2" fill="white" opacity="0.6"/><circle cx="620" cy="40" r="1" fill="white" opacity="0.4"/><circle cx="100" cy="80" r="1" fill="white" opacity="0.5"/><circle cx="300" cy="75" r="1.5" fill="white" opacity="0.7"/><circle cx="650" cy="50" r="20" fill="#4a148c" stroke="#7b1fa2" stroke-width="1"/><ellipse cx="650" cy="50" rx="28" ry="5" fill="none" stroke="#ce93d8" stroke-width="1" opacity="0.5" transform="rotate(-20 650 50)"/><text x="650" y="55" text-anchor="middle" font-size="10" fill="#ce93d8">\u{1F3C1}</text>'; },
+          correctMessage:'Il robot viaggia nello spazio con la sua base, lo scudo, l\'energia solare e l\'antenna!' },
+
+        { id:'ocean', name:'Abisso Oceanico', icon:'\u{1F30A}', sceneClass:'ocean', difficulty:2,
+          briefing:{ title:'Esplora l\'Oceano Profondo!', text:'Il robot deve scendere nelle profondit\u00E0 dell\'oceano! 4 componenti: base galleggiante, eliche, sonar e luce.', hint:'Prima galleggia, poi si muove, poi "vede" col sonar e infine illumina!' },
+          components:[
+            { id:'float_base', name:'Base Galleggiante', desc:'Galleggiamento', order:0, svg:'<svg viewBox="0 0 50 50"><ellipse cx="25" cy="30" rx="20" ry="8" fill="#37474f" stroke="#546e7a" stroke-width="1.5"/><rect x="10" y="22" width="30" height="10" rx="3" fill="#455a64" stroke="#546e7a" stroke-width="1"/><path d="M15 38 Q25 42 35 38" fill="none" stroke="#80d8ff" stroke-width="1" opacity="0.5"/></svg>' },
+            { id:'sub_prop', name:'Eliche Sottomarine', desc:'Propulsione acqua', order:1, svg:'<svg viewBox="0 0 50 50"><rect x="20" y="15" width="10" height="12" rx="2" fill="#546e7a"/><circle cx="25" cy="21" r="3" fill="#ff9100"/><ellipse cx="12" cy="21" rx="8" ry="5" fill="none" stroke="#80d8ff" stroke-width="1.5" opacity="0.6"/><ellipse cx="38" cy="21" rx="8" ry="5" fill="none" stroke="#80d8ff" stroke-width="1.5" opacity="0.6"/><line x1="25" y1="27" x2="25" y2="40" stroke="#78909c" stroke-width="1.5"/></svg>' },
+            { id:'sonar', name:'Sensore Sonar', desc:'Rilevamento suoni', order:2, svg:'<svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="15" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.3"/><circle cx="25" cy="25" r="10" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.5"/><circle cx="25" cy="25" r="5" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.7"/><circle cx="25" cy="25" r="2" fill="#00e5ff"/><path d="M35 15 Q40 20 35 25" fill="none" stroke="#00e5ff" stroke-width="1" opacity="0.4"/></svg>' },
+            { id:'led_light', name:'Luce LED', desc:'Illuminazione abisso', order:3, svg:'<svg viewBox="0 0 50 50"><rect x="18" y="5" width="14" height="20" rx="3" fill="#455a64" stroke="#78909c" stroke-width="1.5"/><circle cx="25" cy="35" r="8" fill="#ffeb3b" opacity="0.8"/><circle cx="25" cy="35" r="12" fill="#ffeb3b" opacity="0.2"/><circle cx="25" cy="35" r="4" fill="#fff9c4"/><line x1="25" y1="25" x2="25" y2="27" stroke="#ffeb3b" stroke-width="2"/></svg>' }
+          ],
+          sceneSvg: function(){ return '<defs><linearGradient id="oceanG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#01579b"/><stop offset="40%" stop-color="#0277bd"/><stop offset="100%" stop-color="#01579b"/></linearGradient></defs><rect width="700" height="200" fill="url(#oceanG)"/><path d="M0 20 Q50 10 100 20 Q150 30 200 20 Q250 10 300 20 Q350 30 400 20 Q450 10 500 20 Q550 30 600 20 Q650 10 700 20 L700 0 L0 0 Z" fill="#4fc3f7" opacity="0.4"/><path d="M50 200 Q55 170 50 140 Q45 110 55 80" fill="none" stroke="#1b5e20" stroke-width="3" opacity="0.5"/><path d="M650 200 Q645 175 650 150 Q655 125 645 100" fill="none" stroke="#1b5e20" stroke-width="2.5" opacity="0.4"/><ellipse cx="200" cy="80" rx="12" ry="6" fill="#ff9100" opacity="0.4"/><polygon points="212,80 220,76 220,84" fill="#ff9100" opacity="0.4"/><ellipse cx="450" cy="100" rx="10" ry="5" fill="#ff9100" opacity="0.3"/><polygon points="460,100 467,97 467,103" fill="#ff9100" opacity="0.3"/><g transform="translate(640,80)"><rect x="0" y="5" width="20" height="12" rx="2" fill="#ff9100" opacity="0.6"/><rect x="0" y="0" width="20" height="8" rx="2" fill="#ff6d00" opacity="0.6"/><circle cx="10" cy="6" r="2" fill="#ffab00"/></g>'; },
+          correctMessage:'Il robot scende nell\'abisso con galleggianti, eliche, sonar e luce LED!' },
+
+        { id:'mountain', name:'Vetta Ghiacciata', icon:'\u{1F3D4}\uFE0F', sceneClass:'mountain', difficulty:2,
+          briefing:{ title:'Scala la Montagna di Ghiaccio!', text:'Il robot deve conquistare una vetta innevata! 4 componenti: cingoli, trivella, rampa e GPS.', hint:'Prima i cingoli per muoversi, poi gli strumenti per salire!' },
+          components:[
+            { id:'tracks', name:'Cingoli da Ghiaccio', desc:'Trazione su ghiaccio', order:0, svg:'<svg viewBox="0 0 50 50"><rect x="5" y="25" width="40" height="14" rx="7" fill="#455a64" stroke="#546e7a" stroke-width="1.5"/><circle cx="14" cy="32" r="5" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><circle cx="36" cy="32" r="5" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><line x1="10" y1="25" x2="10" y2="39" stroke="#546e7a" stroke-width="0.5"/><line x1="18" y1="25" x2="18" y2="39" stroke="#546e7a" stroke-width="0.5"/><line x1="26" y1="25" x2="26" y2="39" stroke="#546e7a" stroke-width="0.5"/><line x1="34" y1="25" x2="34" y2="39" stroke="#546e7a" stroke-width="0.5"/></svg>' },
+            { id:'drill', name:'Trivella Termica', desc:'Scioglie il ghiaccio', order:1, svg:'<svg viewBox="0 0 50 50"><rect x="18" y="5" width="14" height="18" rx="3" fill="#546e7a" stroke="#78909c" stroke-width="1.5"/><polygon points="25,23 20,40 30,40" fill="#ff9100" stroke="#ff6d00" stroke-width="1.5"/><line x1="25" y1="23" x2="25" y2="40" stroke="#ff6d00" stroke-width="1"/><circle cx="25" cy="14" r="2" fill="#ff5252"/><text x="25" y="17" text-anchor="middle" font-size="5" fill="white">T\u00B0</text></svg>' },
+            { id:'climbing_ramp', name:'Rampa d\'Arrampicata', desc:'Aggancio parete', order:2, svg:'<svg viewBox="0 0 50 50"><polygon points="8,40 42,40 42,15 8,40" fill="#78909c" stroke="#90a4ae" stroke-width="1.5"/><line x1="12" y1="38" x2="12" y2="25" stroke="#546e7a" stroke-width="1"/><line x1="20" y1="38" x2="20" y2="20" stroke="#546e7a" stroke-width="1"/><line x1="28" y1="38" x2="28" y2="17" stroke="#546e7a" stroke-width="1"/><line x1="36" y1="38" x2="36" y2="15" stroke="#546e7a" stroke-width="1"/><circle cx="25" cy="10" r="3" fill="#ff9100"/></svg>' },
+            { id:'mount_gps', name:'GPS Montano', desc:'Navigazione vetta', order:3, svg:'<svg viewBox="0 0 50 50"><rect x="12" y="8" width="26" height="34" rx="4" fill="#1b5e20" stroke="#4caf50" stroke-width="1.5"/><path d="M25 15 L25 35" stroke="#4caf50" stroke-width="1.5"/><path d="M15 25 L35 25" stroke="#4caf50" stroke-width="1.5"/><circle cx="25" cy="25" r="6" fill="none" stroke="#00e5ff" stroke-width="1.5"/><polygon points="25,18 28,25 25,24 22,25" fill="#ff5252"/><text x="25" y="46" text-anchor="middle" font-size="6" fill="#78909c">GPS</text></svg>' }
+          ],
+          sceneSvg: function(){ return '<defs><linearGradient id="mountG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1b5e20"/><stop offset="30%" stop-color="#2e7d32"/><stop offset="60%" stop-color="#e8eaf6"/><stop offset="100%" stop-color="#c5cae9"/></linearGradient></defs><rect width="700" height="200" fill="url(#mountG)"/><polygon points="0,200 350,30 700,200" fill="#37474f" opacity="0.7"/><polygon points="250,80 350,30 450,80" fill="white" opacity="0.8"/><polygon points="400,200 550,70 700,200" fill="#455a64" opacity="0.5"/><polygon points="500,100 550,70 600,100" fill="white" opacity="0.6"/><circle cx="100" cy="40" r="1.5" fill="white" opacity="0.6"><animate attributeName="cy" values="40;200" dur="4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.6;0" dur="4s" repeatCount="indefinite"/></circle><circle cx="300" cy="20" r="1" fill="white" opacity="0.5"><animate attributeName="cy" values="20;200" dur="5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0" dur="5s" repeatCount="indefinite"/></circle><circle cx="500" cy="60" r="1.5" fill="white" opacity="0.4"><animate attributeName="cy" values="60;200" dur="3.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.4;0" dur="3.5s" repeatCount="indefinite"/></circle><g transform="translate(350,5)"><rect x="0" y="0" width="3" height="35" fill="#8d6e63"/><polygon points="3,0 22,8 3,16" fill="#ff5252"/></g>'; },
+          correctMessage:'Il robot conquista la vetta con cingoli, trivella, rampa e GPS!' },
+
+        /* === LIVELLO 6: FABBRICA (5 componenti) === */
+        { id:'factory', name:'Fabbrica Abbandonata', icon:'\u{1F3ED}', sceneClass:'factory', difficulty:3,
+          briefing:{ title:'Ricostruisci la Fabbrica!', text:'Il robot deve riparare una fabbrica abbandonata! Ora servono 5 componenti nell\'ordine giusto. La difficolt\u00E0 aumenta!', hint:'Pensa come una catena di montaggio: prima la struttura, poi l\'energia, il movimento, il trasporto e infine il cervello!' },
+          components:[
+            { id:'industrial_base', name:'Base Industriale', desc:'Struttura pesante', order:0, svg:'<svg viewBox="0 0 50 50"><rect x="5" y="30" width="40" height="12" rx="3" fill="#37474f" stroke="#546e7a" stroke-width="1.5"/><circle cx="14" cy="42" r="6" fill="#263238" stroke="#546e7a" stroke-width="2"/><circle cx="36" cy="42" r="6" fill="#263238" stroke="#546e7a" stroke-width="2"/><circle cx="14" cy="42" r="2" fill="#78909c"/><circle cx="36" cy="42" r="2" fill="#78909c"/><rect x="10" y="20" width="30" height="12" rx="2" fill="#455a64" stroke="#546e7a" stroke-width="1"/></svg>' },
+            { id:'generator', name:'Generatore Elettrico', desc:'Energia per tutto', order:1, svg:'<svg viewBox="0 0 50 50"><rect x="10" y="8" width="30" height="34" rx="4" fill="#546e7a" stroke="#78909c" stroke-width="1.5"/><rect x="14" y="12" width="22" height="26" rx="2" fill="#455a64"/><circle cx="25" cy="25" r="6" fill="none" stroke="#ff9100" stroke-width="2"/><path d="M25 19 L28 23 L22 23 Z" fill="#ff9100"/><text x="25" y="44" text-anchor="middle" font-size="6" fill="#ff9100" font-weight="bold">\u26A1</text></svg>' },
+            { id:'mech_arm', name:'Braccio Meccanico', desc:'Movimento preciso', order:2, svg:'<svg viewBox="0 0 50 50"><rect x="20" y="5" width="10" height="18" rx="2" fill="#78909c"/><circle cx="25" cy="23" r="4" fill="#546e7a" stroke="#78909c" stroke-width="1.5"/><line x1="25" y1="23" x2="10" y2="35" stroke="#90a4ae" stroke-width="3" stroke-linecap="round"/><circle cx="10" cy="35" r="3" fill="#ff9100"/><line x1="10" y1="35" x2="5" y2="42" stroke="#90a4ae" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="35" x2="15" y2="42" stroke="#90a4ae" stroke-width="2" stroke-linecap="round"/></svg>' },
+            { id:'conveyor', name:'Nastro Trasportatore', desc:'Trasporto materiali', order:3, svg:'<svg viewBox="0 0 50 50"><rect x="5" y="20" width="40" height="10" rx="2" fill="#546e7a" stroke="#78909c" stroke-width="1"/><circle cx="10" cy="25" r="4" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><circle cx="40" cy="25" r="4" fill="#37474f" stroke="#78909c" stroke-width="1.5"/><line x1="10" y1="25" x2="40" y2="25" stroke="#78909c" stroke-width="1" stroke-dasharray="4,3"/><rect x="18" y="15" width="12" height="8" rx="2" fill="#ff9100" opacity="0.7"/></svg>' },
+            { id:'cpu', name:'Computer Centrale', desc:'Cervello del robot', order:4, svg:'<svg viewBox="0 0 50 50"><rect x="10" y="8" width="30" height="34" rx="3" fill="#1a237e" stroke="#5c6bc0" stroke-width="1.5"/><rect x="15" y="13" width="20" height="24" rx="2" fill="#0d1b2a"/><circle cx="25" cy="25" r="5" fill="#00e5ff" opacity="0.7"><animate attributeName="opacity" values="0.7;1;0.7" dur="1s" repeatCount="indefinite"/></circle><line x1="15" y1="18" x2="20" y2="18" stroke="#00e5ff" stroke-width="1" opacity="0.5"/><line x1="15" y1="22" x2="20" y2="22" stroke="#00e5ff" stroke-width="1" opacity="0.5"/><line x1="30" y1="18" x2="35" y2="18" stroke="#00e5ff" stroke-width="1" opacity="0.5"/><line x1="30" y1="22" x2="35" y2="22" stroke="#00e5ff" stroke-width="1" opacity="0.5"/><rect x="18" y="38" width="14" height="4" rx="1" fill="#78909c"/></svg>' }
+          ],
+          sceneSvg: function(){ return '<defs><linearGradient id="factoryG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#263238"/><stop offset="40%" stop-color="#37474f"/><stop offset="100%" stop-color="#546e7a"/></linearGradient></defs><rect width="700" height="200" fill="url(#factoryG)"/><rect x="80" y="20" width="20" height="80" fill="#455a64" rx="2"/><rect x="85" y="10" width="10" height="15" fill="#37474f" rx="2"/><rect x="150" y="30" width="15" height="70" fill="#455a64" rx="2"/><rect x="153" y="20" width="9" height="12" fill="#37474f" rx="2"/><rect x="520" y="25" width="18" height="75" fill="#455a64" rx="2"/><rect x="524" y="15" width="10" height="12" fill="#37474f" rx="2"/><circle cx="90" cy="8" r="8" fill="#78909c" opacity="0.3"><animate attributeName="cy" values="8;-20" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.3;0" dur="3s" repeatCount="indefinite"/></circle><circle cx="158" cy="18" r="6" fill="#78909c" opacity="0.25"><animate attributeName="cy" values="18;-10" dur="2.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.25;0" dur="2.5s" repeatCount="indefinite"/></circle><circle cx="529" cy="13" r="7" fill="#78909c" opacity="0.2"><animate attributeName="cy" values="13;-15" dur="3.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.2;0" dur="3.5s" repeatCount="indefinite"/></circle><rect x="200" y="60" width="300" height="140" fill="#37474f" rx="4"/><rect x="220" y="80" width="40" height="30" rx="2" fill="#455a64"/><rect x="280" y="80" width="40" height="30" rx="2" fill="#455a64"/><rect x="340" y="80" width="40" height="30" rx="2" fill="#455a64"/><rect x="400" y="80" width="40" height="30" rx="2" fill="#455a64"/><rect x="460" y="80" width="40" height="30" rx="2" fill="#455a64"/><rect x="225" y="85" width="30" height="20" rx="1" fill="#ff9100" opacity="0.4"/><rect x="345" y="85" width="30" height="20" rx="1" fill="#ff9100" opacity="0.3"/><rect x="465" y="85" width="30" height="20" rx="1" fill="#ff9100" opacity="0.5"/><g transform="translate(550,120)"><circle cx="0" cy="0" r="15" fill="none" stroke="#78909c" stroke-width="2" stroke-dasharray="6,4"><animateTransform attributeName="transform" type="rotate" values="0 0 0;360 0 0" dur="3s" repeatCount="indefinite"/></circle><circle cx="0" cy="0" r="5" fill="#78909c"/></g><g transform="translate(580,135)"><circle cx="0" cy="0" r="10" fill="none" stroke="#90a4ae" stroke-width="1.5" stroke-dasharray="4,3"><animateTransform attributeName="transform" type="rotate" values="360 0 0;0 0 0" dur="2s" repeatCount="indefinite"/></circle><circle cx="0" cy="0" r="3" fill="#90a4ae"/></g><g transform="translate(650,30)"><rect x="0" y="0" width="3" height="50" fill="#8d6e63"/><polygon points="3,0 22,7 3,14" fill="#00e676"/></g>'; },
+          correctMessage:'Il robot ha riparato la fabbrica! Generatore, braccio, nastro e computer funzionano!' },
+
+        /* === LIVELLO 7: LABORATORIO (5 + 1 distrattore) === */
+        { id:'lab', name:'Laboratorio Segreto', icon:'\u{1F52C}', sceneClass:'lab', difficulty:4,
+          briefing:{ title:'Infiltrati nel Laboratorio!', text:'Attenzione! Il robot deve infiltrarsi in un laboratorio segreto. Ci sono 5 componenti necessari e un componente INGANNATORE che non serve!', hint:'\u{1F6A8} ATTENZIONE: un componente \u00E8 una TRAPPOLA! Non appartiene a questa missione.' },
+          components:[
+            { id:'stealth_base', name:'Base Stealth', desc:'Silenziosa e rapida', order:0, svg:'<svg viewBox="0 0 50 50"><rect x="5" y="28" width="40" height="12" rx="4" fill="#1a2a3a" stroke="#243447" stroke-width="1.5"/><circle cx="15" cy="40" r="6" fill="#0d1b2a" stroke="#243447" stroke-width="1.5"/><circle cx="35" cy="40" r="6" fill="#0d1b2a" stroke="#243447" stroke-width="1.5"/><path d="M10 28 L25 20 L40 28" fill="none" stroke="#00e676" stroke-width="1" opacity="0.5"/></svg>' },
+            { id:'cloak', name:'Mantello Invisibilit\u00E0', desc:'Rendersi invisibile', order:1, svg:'<svg viewBox="0 0 50 50"><path d="M15 5 Q25 3 35 5 L40 30 Q35 40 25 45 Q15 40 10 30 Z" fill="#0d1b2a" stroke="#00e676" stroke-width="1.5" opacity="0.7"/><path d="M20 10 Q25 8 30 10 L33 25 Q30 32 25 35 Q20 32 17 25 Z" fill="none" stroke="#00e676" stroke-width="1" opacity="0.4"><animate attributeName="opacity" values="0.4;0.8;0.4" dur="2s" repeatCount="indefinite"/></path></svg>' },
+            { id:'bio_scanner', name:'Scanner Biometrico', desc:'Legge le impronte', order:2, svg:'<svg viewBox="0 0 50 50"><rect x="12" y="8" width="26" height="34" rx="4" fill="#0d1b2a" stroke="#00e676" stroke-width="1.5"/><circle cx="25" cy="25" r="8" fill="none" stroke="#00e676" stroke-width="1.5"/><path d="M22 20 Q25 18 28 20 L28 30 Q25 32 22 30 Z" fill="none" stroke="#00e676" stroke-width="1.5"/><line x1="25" y1="17" x2="25" y2="33" stroke="#00e676" stroke-width="0.8"/><line x1="21" y1="25" x2="29" y2="25" stroke="#00e676" stroke-width="0.8"/></svg>' },
+            { id:'decoder', name:'Decodificatore', desc:'Decifra i codici', order:3, svg:'<svg viewBox="0 0 50 50"><rect x="10" y="10" width="30" height="30" rx="4" fill="#0d1b2a" stroke="#00e676" stroke-width="1.5"/><text x="15" y="22" font-size="8" fill="#00e676" opacity="0.6">A1</text><text x="27" y="22" font-size="8" fill="#00e676" opacity="0.8">B3</text><text x="15" y="32" font-size="8" fill="#00e676" opacity="0.7">C7</text><text x="27" y="32" font-size="8" fill="#00e676" opacity="0.5">D9</text></svg>' },
+            { id:'transmitter', name:'Trasmettitore', desc:'Invia dati segreti', order:4, svg:'<svg viewBox="0 0 50 50"><rect x="18" y="20" width="14" height="20" rx="3" fill="#0d1b2a" stroke="#00e676" stroke-width="1.5"/><line x1="25" y1="20" x2="25" y2="8" stroke="#00e676" stroke-width="1.5"/><circle cx="25" cy="6" r="3" fill="#00e676"><animate attributeName="r" values="3;5;3" dur="1s" repeatCount="indefinite"/></circle><path d="M32 15 Q38 12 38 6" fill="none" stroke="#00e676" stroke-width="1" opacity="0.4"><animate attributeName="opacity" values="0.4;0.8;0.4" dur="1s" repeatCount="indefinite"/></path><path d="M35 18 Q44 14 44 3" fill="none" stroke="#00e676" stroke-width="1" opacity="0.2"><animate attributeName="opacity" values="0.2;0.5;0.2" dur="1s" repeatCount="indefinite"/></path></svg>' },
+            { id:'laser_cutter', name:'Laser Tagliente', desc:'Taglia metallo', order:99, isDistractor:true, svg:'<svg viewBox="0 0 50 50"><rect x="8" y="15" width="34" height="20" rx="3" fill="#37474f" stroke="#546e7a" stroke-width="1.5"/><line x1="42" y1="25" x2="48" y2="25" stroke="#ff1744" stroke-width="2.5"/><circle cx="25" cy="25" r="4" fill="none" stroke="#ff1744" stroke-width="1"/><text x="25" y="44" text-anchor="middle" font-size="5" fill="#ff5252" font-weight="bold">\u26A0\uFE0F LASER</text></svg>' }
+          ],
+          sceneSvg: function(){ return '<defs><linearGradient id="labG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0d1b2a"/><stop offset="50%" stop-color="#1b2838"/><stop offset="100%" stop-color="#243447"/></linearGradient></defs><rect width="700" height="200" fill="url(#labG)"/><rect x="30" y="40" width="60" height="160" fill="#1a2a3a" rx="4" stroke="#243447" stroke-width="1"/><rect x="35" y="50" width="50" height="15" rx="2" fill="#0d1b2a" stroke="#243447"/><circle cx="42" cy="57" r="2" fill="#00e676" opacity="0.8"><animate attributeName="opacity" values="0.8;0.2;0.8" dur="1s" repeatCount="indefinite"/></circle><rect x="35" y="70" width="50" height="15" rx="2" fill="#0d1b2a" stroke="#243447"/><circle cx="42" cy="77" r="2" fill="#ff9100" opacity="0.6"/><rect x="35" y="90" width="50" height="15" rx="2" fill="#0d1b2a" stroke="#243447"/><circle cx="42" cy="97" r="2" fill="#00e676" opacity="0.7"/><rect x="35" y="110" width="50" height="15" rx="2" fill="#0d1b2a" stroke="#243447"/><rect x="150" y="30" width="100" height="70" rx="4" fill="#0d1b2a" stroke="#00e676" stroke-width="1.5"/><rect x="155" y="35" width="90" height="55" rx="2" fill="#1a2a3a"/><text x="200" y="65" text-anchor="middle" font-size="10" fill="#00e676" opacity="0.8">ACCESS DENIED</text><rect x="300" y="30" width="100" height="70" rx="4" fill="#0d1b2a" stroke="#ff9100" stroke-width="1.5"/><rect x="305" y="35" width="90" height="55" rx="2" fill="#1a2a3a"/><text x="350" y="65" text-anchor="middle" font-size="10" fill="#ff9100" opacity="0.8">SCANNING...</text><line x1="500" y1="20" x2="500" y2="180" stroke="#ff1744" stroke-width="1" opacity="0.3"/><line x1="550" y1="20" x2="550" y2="180" stroke="#ff1744" stroke-width="1" opacity="0.3"/><line x1="600" y1="20" x2="600" y2="180" stroke="#ff1744" stroke-width="1" opacity="0.3"/><circle cx="650" cy="30" r="8" fill="#1a2a3a" stroke="#243447" stroke-width="1.5"/><circle cx="650" cy="30" r="3" fill="#ff1744"><animate attributeName="opacity" values="1;0.2;1" dur="2s" repeatCount="indefinite"/></circle><line x1="650" y1="38" x2="650" y2="50" stroke="#243447" stroke-width="2"/><g transform="translate(660,150)"><rect x="0" y="0" width="3" height="40" fill="#8d6e63"/><polygon points="3,0 20,7 3,14" fill="#00e676"/></g>'; },
+          correctMessage:'Il robot si \u00E8 infiltrato nel laboratorio! Mantello, scanner, decodificatore e trasmettitore funzionano!' },
+
+        /* === LIVELLO 8: CASTELLO DEL DRAGO (6 + 2 distrattori) === */
+        { id:'castle', name:'Castello del Drago', icon:'\u{1F409}', sceneClass:'castle', difficulty:5,
+          briefing:{ title:'Attraversa il Castello del Drago!', text:'La missione pi\u00F9 difficile! Il robot deve attraversare il castello del drago. 6 componenti necessari e 2 INGANNATORI!', hint:'\u{1F6A8}\u26A0\uFE0F ATTENZIONE MASSIMA: 2 componenti sono TRAP! Rifletti su cosa serve contro un drago!' },
+          components:[
+            { id:'reinforced_base', name:'Base Rinforzata', desc:'Resiste al fuoco', order:0, svg:'<svg viewBox="0 0 50 50"><rect x="5" y="28" width="40" height="14" rx="4" fill="#4e342e" stroke="#5d4037" stroke-width="1.5"/><circle cx="14" cy="42" r="6" fill="#3e2723" stroke="#5d4037" stroke-width="2"/><circle cx="36" cy="42" r="6" fill="#3e2723" stroke="#5d4037" stroke-width="2"/><rect x="10" y="20" width="30" height="10" rx="2" fill="#5d4037" stroke="#6d4c41" stroke-width="1"/><path d="M15 20 L25 15 L35 20" fill="none" stroke="#6d4c41" stroke-width="1"/></svg>' },
+            { id:'fire_shield', name:'Scudo Antifuoco', desc:'Protegge dal drago', order:1, svg:'<svg viewBox="0 0 50 50"><path d="M25 5 L40 15 L40 30 Q40 42 25 48 Q10 42 10 30 L10 15 Z" fill="#4e342e" stroke="#ff9100" stroke-width="1.5"/><path d="M25 12 L35 20 L35 30 Q35 38 25 42 Q15 38 15 30 L15 20 Z" fill="none" stroke="#00e5ff" stroke-width="1.5" opacity="0.7"/><path d="M25 20 L30 26 L30 32 Q30 36 25 38 Q20 36 20 32 L20 26 Z" fill="#00e5ff" opacity="0.2"/></svg>' },
+            { id:'grappling_hook', name:'Rampino d\'Acciaio', desc:'Si arrampica sui muri', order:2, svg:'<svg viewBox="0 0 50 50"><line x1="10" y1="45" x2="35" y2="10" stroke="#78909c" stroke-width="2.5" stroke-linecap="round"/><path d="M35 10 L40 5 L38 12 Z" fill="#ff9100"/><path d="M35 10 L45 8 L40 15 Z" fill="#ff9100"/><circle cx="10" cy="45" r="4" fill="#546e7a" stroke="#78909c" stroke-width="1.5"/></svg>' },
+            { id:'wall_drill', name:'Trivella da Muro', desc:'Buca le pareti', order:3, svg:'<svg viewBox="0 0 50 50"><rect x="15" y="5" width="20" height="22" rx="3" fill="#546e7a" stroke="#78909c" stroke-width="1.5"/><polygon points="25,27 22,45 28,45" fill="#ff9100" stroke="#ff6d00" stroke-width="1.5"/><line x1="25" y1="27" x2="25" y2="45" stroke="#ff6d00" stroke-width="1"/><circle cx="25" cy="15" r="4" fill="none" stroke="#ff9100" stroke-width="1.5"/></svg>' },
+            { id:'water_launcher', name:'Lancia Acqua', desc:'Spegne il fuoco del drago', order:4, svg:'<svg viewBox="0 0 50 50"><rect x="12" y="10" width="26" height="20" rx="3" fill="#0288d1" stroke="#4fc3f7" stroke-width="1.5"/><line x1="38" y1="20" x2="48" y2="20" stroke="#4fc3f7" stroke-width="3" stroke-linecap="round"/><circle cx="25" cy="20" r="5" fill="none" stroke="#4fc3f7" stroke-width="1.5"/><path d="M48 20 Q50 18 48 16" fill="none" stroke="#4fc3f7" stroke-width="1.5" opacity="0.6"><animate attributeName="opacity" values="0.6;1;0.6" dur="1s" repeatCount="indefinite"/></path></svg>' },
+            { id:'tactical_gps', name:'GPS Tattico', desc:'Naviga nel castello', order:5, svg:'<svg viewBox="0 0 50 50"><rect x="12" y="8" width="26" height="34" rx="4" fill="#3e2723" stroke="#6d4c41" stroke-width="1.5"/><rect x="16" y="12" width="18" height="26" rx="2" fill="#4e342e"/><line x1="25" y1="12" x2="25" y2="38" stroke="#6d4c41" stroke-width="0.8"/><line x1="16" y1="25" x2="34" y2="25" stroke="#6d4c41" stroke-width="0.8"/><polygon points="25,18 28,24 25,23 22,24" fill="#ff5252"/><text x="25" y="46" text-anchor="middle" font-size="5" fill="#78909c">TAC</text></svg>' },
+            { id:'wings', name:'Ali Volanti', desc:'Vola nel cielo', order:99, isDistractor:true, svg:'<svg viewBox="0 0 50 50"><path d="M25 20 Q10 5 5 25 Q10 20 25 20" fill="#90a4ae" stroke="#b0bec5" stroke-width="1"/><path d="M25 20 Q40 5 45 25 Q40 20 25 20" fill="#90a4ae" stroke="#b0bec5" stroke-width="1"/><circle cx="25" cy="20" r="3" fill="#78909c"/><text x="25" y="42" text-anchor="middle" font-size="5" fill="#ff5252" font-weight="bold">\u26A0\uFE0F ALI</text></svg>' },
+            { id:'laser_cannon', name:'Cannone Laser', desc:'Spara laser potente', order:99, isDistractor:true, svg:'<svg viewBox="0 0 50 50"><rect x="8" y="18" width="34" height="14" rx="3" fill="#37474f" stroke="#546e7a" stroke-width="1.5"/><line x1="42" y1="25" x2="48" y2="25" stroke="#ff1744" stroke-width="3"/><circle cx="25" cy="25" r="5" fill="none" stroke="#ff1744" stroke-width="1.5"/><text x="25" y="44" text-anchor="middle" font-size="5" fill="#ff5252" font-weight="bold">\u26A0\uFE0F LASER</text></svg>' }
+          ],
+          sceneSvg: function(){ return '<defs><linearGradient id="castleG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1a0a00"/><stop offset="40%" stop-color="#2d1500"/><stop offset="100%" stop-color="#4a2500"/></linearGradient></defs><rect width="700" height="200" fill="url(#castleG)"/><rect x="100" y="60" width="500" height="140" fill="#3e2723" rx="4"/><rect x="80" y="20" width="40" height="180" fill="#4e342e" rx="3"/><rect x="75" y="10" width="50" height="20" fill="#5d4037" rx="2"/><rect x="580" y="20" width="40" height="180" fill="#4e342e" rx="3"/><rect x="575" y="10" width="50" height="20" fill="#5d4037" rx="2"/><rect x="130" y="80" width="30" height="40" rx="15" fill="#1a0a00" stroke="#5d4037" stroke-width="1"/><rect x="220" y="80" width="30" height="40" rx="15" fill="#1a0a00" stroke="#5d4037" stroke-width="1"/><rect x="310" y="80" width="30" height="40" rx="15" fill="#1a0a00" stroke="#5d4037" stroke-width="1"/><rect x="400" y="80" width="30" height="40" rx="15" fill="#1a0a00" stroke="#5d4037" stroke-width="1"/><rect x="490" y="80" width="30" height="40" rx="15" fill="#1a0a00" stroke="#5d4037" stroke-width="1"/><ellipse cx="145" cy="100" rx="8" ry="12" fill="#ff6d00" opacity="0.6"><animate attributeName="ry" values="12;15;12" dur="1s" repeatCount="indefinite"/></ellipse><ellipse cx="415" cy="100" rx="8" ry="12" fill="#ff6d00" opacity="0.5"><animate attributeName="ry" values="12;14;12" dur="1.2s" repeatCount="indefinite"/></ellipse><g transform="translate(350,70)"><path d="M0 30 Q-15 10 -5 0 Q5 -10 15 0 Q25 10 10 30 Z" fill="#2e7d32"/><circle cx="-5" cy="8" r="3" fill="#ff1744"><animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/></circle><circle cx="8" cy="8" r="3" fill="#ff1744"><animate attributeName="opacity" values="1;0.3;1" dur="1.5s" repeatCount="indefinite"/></circle><path d="M10 25 Q20 20 25 28" fill="none" stroke="#ff6d00" stroke-width="2"/><path d="M25 28 L30 32 L28 26 Z" fill="#ff9100" opacity="0.7"/><path d="M-5 10 Q-25 -5 -20 15 Q-15 10 -5 10" fill="#388e3c" opacity="0.7"/><path d="M10 10 Q30 -5 25 15 Q20 10 10 10" fill="#388e3c" opacity="0.7"/></g><rect x="280" y="140" width="140" height="60" fill="#5d4037" rx="4"/><line x1="280" y1="140" x2="350" y2="100" stroke="#6d4c41" stroke-width="2"/><line x1="420" y1="140" x2="350" y2="100" stroke="#6d4c41" stroke-width="2"/><line x1="120" y1="30" x2="110" y2="10" stroke="#8d6e63" stroke-width="1.5"/><polygon points="110,10 107,15 113,15" fill="#8d6e63"/><g transform="translate(640,150)"><rect x="0" y="0" width="3" height="40" fill="#8d6e63"/><polygon points="3,0 20,7 3,14" fill="#ff9100"/></g>'; },
+          correctMessage:'Il robot ha attraversato il castello del drago! Base, scudo, rampino, trivella, lancia acqua e GPS!' }
+    ];
+
+    /* ============================================================
+       DRAG & DROP MANAGER
+       ============================================================ */
+    var DragDropManager = (function() {
+        var isDragging = false, dragCard = null, dragId = null, ghostEl = null, offX = 0, offY = 0;
+
+        function getPos(e) {
+            if (e.touches && e.touches.length > 0) { return { x: e.touches[0].clientX, y: e.touches[0].clientY }; }
+            return { x: e.clientX, y: e.clientY };
+        }
+
+        function onStart(e) {
+            var card = e.target.closest('.component-card');
+            if (!card || card.classList.contains('placed')) return;
+            e.preventDefault();
+            isDragging = true; dragCard = card; dragId = card.dataset.id;
+            var pos = getPos(e), rect = card.getBoundingClientRect();
+            offX = pos.x - rect.left; offY = pos.y - rect.top;
+            ghostEl = card.cloneNode(true);
+            ghostEl.className = 'component-card drag-clone';
+            ghostEl.style.width = rect.width + 'px';
+            ghostEl.style.height = rect.height + 'px';
+            ghostEl.style.left = (pos.x - offX) + 'px';
+            ghostEl.style.top = (pos.y - offY) + 'px';
+            document.body.appendChild(ghostEl);
+            card.classList.add('dragging');
+            AudioSystem.click();
+        }
+
+        function onMove(e) {
+            if (!isDragging || !ghostEl) return;
+            e.preventDefault();
+            var pos = getPos(e);
+            ghostEl.style.left = (pos.x - offX) + 'px';
+            ghostEl.style.top = (pos.y - offY) + 'px';
+            document.querySelectorAll('.drop-slot').forEach(function(slot) {
+                var r = slot.getBoundingClientRect();
+                var over = pos.x >= r.left && pos.x <= r.right && pos.y >= r.top && pos.y <= r.bottom;
+                slot.classList.toggle('drag-over', over && !slot.classList.contains('filled'));
+            });
+        }
+
+        function onEnd(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            var pos;
+            if (e.changedTouches && e.changedTouches.length > 0) {
+                pos = { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+            } else {
+                pos = { x: e.clientX, y: e.clientY };
+            }
+            var targetSlot = null;
+            document.querySelectorAll('.drop-slot').forEach(function(slot) {
+                slot.classList.remove('drag-over');
+                if (!slot.classList.contains('filled')) {
+                    var r = slot.getBoundingClientRect();
+                    if (pos.x >= r.left && pos.x <= r.right && pos.y >= r.top && pos.y <= r.bottom) {
+                        targetSlot = slot;
+                    }
+                }
+            });
+            if (targetSlot && dragId) { Game.placeComponent(dragId, targetSlot); }
+            if (ghostEl && ghostEl.parentNode) ghostEl.parentNode.removeChild(ghostEl);
+            ghostEl = null;
+            if (dragCard) dragCard.classList.remove('dragging');
+            isDragging = false; dragCard = null; dragId = null;
+        }
+
+        function init() {
+            var pool = document.getElementById('components-pool');
+            pool.addEventListener('mousedown', onStart);
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onEnd);
+            pool.addEventListener('touchstart', onStart, { passive: false });
+            document.addEventListener('touchmove', onMove, { passive: false });
+            document.addEventListener('touchend', onEnd);
+        }
+
+        return { init: init };
+    })();
+
+    /* ============================================================
+       GAME ENGINE
+       ============================================================ */
+    var Game = (function() {
+        var currentLevel = 0, slots = [], levelAttempts = 0, levelStars = [];
+
+        var screens = {
+            menu: document.getElementById('screen-briefing'),
+            planning: document.getElementById('screen-planning'),
+            animation: document.getElementById('screen-animation'),
+            result: document.getElementById('screen-result')
+        };
+
+        function showScreen(name) {
+            Object.values(screens).forEach(function(s) { s.classList.remove('active'); });
+            screens[name].classList.add('active');
+        }
+
+        function updateLevelIndicator() {
+            document.getElementById('level-num').textContent = currentLevel + 1;
+            document.getElementById('level-name').textContent = LEVELS[currentLevel].name;
+            var prog = document.getElementById('level-progress');
+            prog.innerHTML = '';
+            LEVELS.forEach(function(_, i) {
+                var dot = document.createElement('div');
+                dot.className = 'level-dot';
+                if (levelStars[i] > 0) dot.classList.add('completed');
+                if (i === currentLevel) dot.classList.add('current');
+                prog.appendChild(dot);
+            });
+        }
+
+        function getRequiredComponents(level) {
+            return level.components.filter(function(c) { return !c.isDistractor; });
+        }
+
+        function getDifficultyLabel(d) {
+            if (d <= 2) return '';
+            if (d <= 3) return '<span class="difficulty-badge diff-hard">\u{1F525} DIFFICILE</span>';
+            return '<span class="difficulty-badge diff-extreme">\u{1F480} ESTREMO</span>';
+        }
+
+        function startLevel(idx) {
+            currentLevel = idx; levelAttempts = 0;
+            var level = LEVELS[currentLevel];
+            var req = getRequiredComponents(level);
+            var traps = level.components.filter(function(c) { return c.isDistractor; });
+            var extraText = '';
+            if (traps.length > 0) {
+                extraText = '<p style="color:#ff5252;font-weight:bold;margin-top:8px;">\u26A0\uFE0F ATTENZIONE: ' + traps.length + ' component' + (traps.length > 1 ? 'i' : 'e') + ' sono TRAP! Non servono!</p>';
+            }
+            var briefHTML = '<span class="mission-icon">' + level.icon + '</span>';
+            briefHTML += '<h2>Livello ' + (currentLevel + 1) + ': ' + level.briefing.title + ' ' + getDifficultyLabel(level.difficulty) + '</h2>';
+            briefHTML += '<p>' + level.briefing.text + '</p>';
+            briefHTML += '<p style="color:var(--cyan);font-size:0.85rem;margin:8px 0;">\uD83D\uDCE6 ' + req.length + ' component' + (req.length > 1 ? 'i' : 'e') + ' necessari' + (traps.length > 0 ? ' + ' + traps.length + ' trappola!' : '') + '</p>';
+            briefHTML += '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:12px 0;">';
+            req.forEach(function(c, i) {
+                briefHTML += '<div style="background:rgba(0,229,255,0.1);border:1px solid rgba(0,229,255,0.3);border-radius:14px;padding:6px 10px;display:flex;align-items:center;gap:6px;">';
+                briefHTML += '<span style="background:var(--cyan);color:var(--bg-dark);width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:0.75rem;">' + (i + 1) + '</span>';
+                briefHTML += '<span style="font-size:0.75rem;">' + c.name + '</span></div>';
+            });
+            briefHTML += '</div>' + extraText;
+            briefHTML += '<p style="font-size:0.8rem;color:rgba(232,232,255,0.4);margin-top:8px;">\uD83D\uDCA1 <em>' + level.briefing.hint + '</em></p>';
+            briefHTML += '<button class="btn-primary" onclick="Game.goToPlanning()">\u{1F680} INIZIA ASSEMBLAGGIO</button>';
+            document.getElementById('briefing-content').innerHTML = briefHTML;
+            updateLevelIndicator();
+            showScreen('menu');
+        }
+
+        function goToPlanning() {
+            AudioSystem.click();
+            var level = LEVELS[currentLevel];
+            var req = getRequiredComponents(level);
+            slots = new Array(req.length).fill(null);
+            document.getElementById('planning-title').innerHTML = '\uD83E\uDDA9 <span>Assembla</span> il robot: ' + req.length + ' componenti da ordinare ' + getDifficultyLabel(level.difficulty);
+            var scene = document.getElementById('scene-container');
+            scene.className = 'scene-container ' + level.sceneClass;
+            document.getElementById('scene-svg').innerHTML = level.sceneSvg();
+            var robot = document.getElementById('scene-robot');
+            robot.style.left = '8%'; robot.style.bottom = '15%';
+            robot.className = 'robot-preview';
+            updateRobotPreview();
+            renderProgress();
+            renderSlots();
+            renderComponents();
+            updateHint(level.briefing.hint);
+            var btn = document.getElementById('btn-launch');
+            btn.disabled = true; btn.style.animation = 'none';
+            btn.onclick = function() { launchMission(); };
+            showScreen('planning');
+        }
+
+        function renderComponents() {
+            var level = LEVELS[currentLevel];
+            var pool = document.getElementById('components-pool');
+            pool.innerHTML = '';
+            var shuffled = level.components.slice().sort(function() { return Math.random() - 0.5; });
+            shuffled.forEach(function(comp) {
+                var card = document.createElement('div');
+                card.className = 'component-card' + (comp.isDistractor ? ' distractor-card' : '');
+                card.dataset.id = comp.id;
+                var html = comp.svg + '<div class="comp-name">' + comp.name + '</div><div class="comp-desc">' + comp.desc + '</div>';
+                if (comp.isDistractor) html += '<div style="font-size:0.6rem;color:#ff5252;margin-top:2px;font-weight:bold;">\u26A0\uFE0F NON SERVE</div>';
+                card.innerHTML = html;
+                pool.appendChild(card);
+            });
+        }
+
+        function renderSlots() {
+            var level = LEVELS[currentLevel];
+            var req = getRequiredComponents(level);
+            var container = document.getElementById('slots-container');
+            container.innerHTML = '';
+            for (var i = 0; i < req.length; i++) {
+                var row = document.createElement('div');
+                row.className = 'slot-row';
+                row.innerHTML = '<div class="slot-label">' + (i + 1) + '\u00B0</div><div class="drop-slot" data-slot="' + i + '" id="slot-' + i + '"><span class="slot-placeholder">\uD83D\uDD32 Slot ' + (i + 1) + '</span></div>';
+                container.appendChild(row);
+                if (slots[i]) {
+                    var comp = level.components.find(function(c) { return c.id === slots[i]; });
+                    var slot = document.getElementById('slot-' + i);
+                    if (comp && comp.isDistractor) {
+                        slot.classList.add('filled', 'distractor-placed');
+                        slot.innerHTML = '<div class="component-card distractor-card" data-id="' + comp.id + '">' + comp.svg + '<div class="comp-name">' + comp.name + '</div></div><button class="remove-btn" onclick="Game.removeComponent(' + i + ')">\u2715</button>';
+                    } else {
+                        slot.classList.add('filled');
+                        slot.innerHTML = '<div class="component-card" data-id="' + comp.id + '">' + comp.svg + '<div class="comp-name">' + comp.name + '</div></div><button class="remove-btn" onclick="Game.removeComponent(' + i + ')">\u2715</button>';
+                    }
+                }
+            }
+        }
+
+        function placeComponent(compId, slotEl) {
+            var level = LEVELS[currentLevel];
+            var slotIdx = parseInt(slotEl.dataset.slot);
+            if (slots[slotIdx] !== null) return;
+            if (slots.indexOf(compId) !== -1) return;
+            var comp = level.components.find(function(c) { return c.id === compId; });
+            slots[slotIdx] = compId;
+
+            if (comp.isDistractor) {
+                AudioSystem.distractor();
+                updateHint('\u{1F6A8} "' + comp.name + '" \u00E8 una TRAPPOLA! Rimuovilo subito!');
+            } else {
+                AudioSystem.drop();
+                var slot = document.getElementById('slot-' + slotIdx);
+                if (comp.order === slotIdx) {
+                    slot.classList.add('correct');
+                    updateHint('\u2705 Perfetto! "' + comp.name + '" \u00E8 al posto giusto!');
+                    AudioSystem.sparkle();
+                } else {
+                    slot.classList.add('wrong');
+                    updateHint('\u26A0\uFE0F "' + comp.name + '" non va qui... ripensa alla sequenza!');
+                }
+            }
+            renderSlots(); renderProgress(); updateLaunchBtn(); updateRobotPreview();
+        }
+
+        function removeComponent(idx) {
+            if (slots[idx] === null) return;
+            slots[idx] = null;
+            AudioSystem.remove();
+            renderSlots(); renderProgress(); updateLaunchBtn(); updateRobotPreview();
+            updateHint('Componente rimosso. Riprova!');
+        }
+
+        function renderProgress() {
+            var bar = document.getElementById('progress-bar');
+            bar.innerHTML = '';
+            for (var i = 0; i < slots.length; i++) {
+                var dot = document.createElement('div');
+                dot.className = 'progress-dot' + (slots[i] ? ' filled' : '');
+                bar.appendChild(dot);
+                if (i < slots.length - 1) {
+                    var line = document.createElement('div');
+                    line.className = 'progress-line' + (slots[i] ? ' filled' : '');
+                    bar.appendChild(line);
+                }
+            }
+        }
+
+        function updateLaunchBtn() {
+            var btn = document.getElementById('btn-launch');
+            var allFilled = slots.every(function(s) { return s !== null; });
+            var noDistractors = slots.every(function(s) {
+                var c = LEVELS[currentLevel].components.find(function(x) { return x.id === s; });
+                return c && !c.isDistractor;
+            });
+            btn.disabled = !(allFilled && noDistractors);
+            btn.style.animation = (allFilled && noDistractors) ? 'pulse 1s ease infinite' : 'none';
+        }
+
+        function updateRobotPreview() {
+            var level = LEVELS[currentLevel];
+            var robot = document.getElementById('scene-robot');
+            robot.innerHTML = ROBOT_SVG[level.id] || ROBOT_SVG.lava;
+        }
+
+        function updateHint(text) {
+            document.getElementById('hint-text').textContent = text;
+        }
+
+        function launchMission() {
+            var level = LEVELS[currentLevel];
+            var requiredOrder = getRequiredComponents(level).map(function(c) { return c.id; });
+
+            if (slots.some(function(s) { return s === null; })) { return; }
+            if (slots.some(function(s) {
+                var c = level.components.find(function(x) { return x.id === s; });
+                return c && c.isDistractor;
+            })) {
+                updateHint('\u{1F6A8} Hai piazzato un componente trappola! Rimuovilo!');
+                AudioSystem.distractor();
+                return;
+            }
+
+            levelAttempts++;
+            AudioSystem.launch();
+
+            var animScene = document.getElementById('anim-scene-container');
+            animScene.className = 'scene-container ' + level.sceneClass;
+            document.getElementById('anim-svg').innerHTML = level.sceneSvg();
+            var robot = document.getElementById('anim-robot');
+            robot.innerHTML = ROBOT_SVG[level.id];
+            robot.style.left = '8%'; robot.style.bottom = '15%';
+            robot.className = 'robot-preview';
+            var animText = document.getElementById('anim-text');
+            animText.textContent = '\uD83D\uDD27 Avvio sequenza...';
+            showScreen('animation');
+
+            var isCorrect = slots.every(function(s, i) { return s === requiredOrder[i]; });
+
+            if (isCorrect) {
+                addEnvParticles(level.id);
+                setTimeout(function() {
+                    robot.classList.add('cross-' + level.id);
+                    animText.textContent = getAnimText(level.id, 'moving');
+                }, 500);
+                setTimeout(function() { animText.textContent = getAnimText(level.id, 'success'); }, 2500);
+                setTimeout(function() { removeEnvParticles(); showResult(true); }, 4200);
+            } else {
+                setTimeout(function() { robot.style.left = '38%'; }, 500);
+                setTimeout(function() {
+                    robot.classList.add('failing');
+                    animText.textContent = '\u{1F4A5} Errore di assemblaggio!';
+                }, 1500);
+                setTimeout(function() { showResult(false); }, 3200);
+            }
+        }
+
+        function getAnimText(levelId, phase) {
+            var texts = {
+                lava: { moving: '\u{1F525} Il robot attraversa la lava... scintille ovunque!', success: '\u2705 Ha superato il fiume di lava! Missione compiuta!' },
+                sky: { moving: '\u2708\uFE0F Il robot decolla! Vola sopra le montagne...', success: '\u2705 Atterraggio perfetto sopra le nuvole!' },
+                space: { moving: '\u{1F680} Propulsori accesi! Viaggio interstellare in corso...', success: '\u2705 Ha raggiunto il pianeta! Esplorazione riuscita!' },
+                ocean: { moving: '\u{1F30A} Il robot si immerge... le bolle salgono verso la superficie...', success: '\u2705 Ha raggiunto il fondo dell\'oceano! Tesoro trovato!' },
+                mountain: { moving: '\u{1F3D4}\uFE0F I cingoli fanno presa! La scalata \u00E8 iniziata...', success: '\u2705 Vetta conquistata! Bandiera piantata!' },
+                factory: { moving: '\u2699\uFE0F Il robot entra in fabbrica... gli ingranaggi si muovono!', success: '\u2705 Fabbrica riparata! Produzione avviata!' },
+                lab: { moving: '\u{1F52C} Il robot si infiltra... diventa invisibile tra i laser!', success: '\u2705 Infiltrazione riuscita! Dati rubati!' },
+                castle: { moving: '\u{1F409} Il robot affronta il drago! Lo scudo brilla!', success: '\u2705 Drago sconfitto! Castello conquistato!' }
+            };
+            var t = texts[levelId];
+            if (!t) return '...';
+            return t[phase] || '...';
+        }
+
+        function addEnvParticles(levelId) {
+            var container = document.getElementById('anim-scene-container');
+            var colors = {
+                lava: ['#ff6d00','#ff1744','#ffab00','#ff5722'],
+                sky: ['#80d8ff','#e3f2fd','#ffffff','#bbdefb'],
+                space: ['#ffffff','#ffab00','#e040fb','#00e5ff'],
+                ocean: ['#80d8ff','#ffffff','#b3e5fc','#4fc3f7'],
+                mountain: ['#ffffff','#b0bec5','#e8eaf6','#90a4ae'],
+                factory: ['#ff9100','#78909c','#ffab00','#90a4ae'],
+                lab: ['#00e676','#4caf50','#81c784','#a5d6a7'],
+                castle: ['#ff6d00','#ff1744','#ff9100','#ff5722']
+            };
+            var c = colors[levelId] || colors.lava;
+            var count = (levelId === 'space') ? 30 : 20;
+            for (var i = 0; i < count; i++) {
+                var p = document.createElement('div');
+                p.className = 'env-particle';
+                var size = 3 + Math.random() * 6;
+                p.style.width = size + 'px';
+                p.style.height = size + 'px';
+                p.style.borderRadius = (Math.random() > 0.5 ? '50%' : '2px');
+                p.style.background = c[Math.floor(Math.random() * c.length)];
+                p.style.left = (Math.random() * 100) + '%';
+                p.style.top = (Math.random() * 100) + '%';
+                p.style.opacity = (0.2 + Math.random() * 0.5);
+                p.style.animation = 'envFloat ' + (2 + Math.random() * 3) + 's ease-in-out infinite ' + (Math.random() * 2) + 's';
+                container.appendChild(p);
+            }
+            if (!document.getElementById('env-particle-style')) {
+                var style = document.createElement('style');
+                style.id = 'env-particle-style';
+                style.textContent = '@keyframes envFloat{0%,100%{transform:translate(0,0) scale(1);opacity:0.3;}25%{transform:translate(20px,-25px) scale(1.2);opacity:0.6;}50%{transform:translate(-10px,15px) scale(0.8);opacity:0.2;}75%{transform:translate(15px,-10px) scale(1.1);opacity:0.5;}}';
+                document.head.appendChild(style);
+            }
+        }
+
+        function removeEnvParticles() {
+            document.querySelectorAll('.env-particle').forEach(function(p) { p.remove(); });
+        }
+
+        function showResult(isWin) {
+            var card = document.getElementById('result-card');
+            var icon = document.getElementById('result-icon');
+            var title = document.getElementById('result-title');
+            var message = document.getElementById('result-message');
+            var starsEl = document.getElementById('stars-display');
+            var btns = document.getElementById('result-buttons');
+            var level = LEVELS[currentLevel];
+            var req = getRequiredComponents(level);
+
+            card.className = 'result-card ' + (isWin ? 'win' : 'lose');
+            starsEl.innerHTML = '';
+            for (var i = 0; i < req.length; i++) {
+                starsEl.innerHTML += '<span class="star">\u2B50</span>';
+            }
+
+            if (isWin) {
+                icon.textContent = '\u{1F3C6}';
+                title.textContent = 'Livello ' + (currentLevel + 1) + ' completato!';
+                var starsEarned = 1;
+                if (levelAttempts === 1) starsEarned = req.length;
+                else if (levelAttempts === 2) starsEarned = req.length - 1;
+                levelStars[currentLevel] = Math.max(levelStars[currentLevel] || 0, starsEarned);
+                message.textContent = (levelAttempts === 1) ? 'Perfetto al primo colpo! Genio! \u{1F31F}' : 'Completato in ' + levelAttempts + ' tentativi.';
+                var stars = starsEl.querySelectorAll('.star');
+                stars.forEach(function(s, i) {
+                    if (i < starsEarned) setTimeout(function() { s.classList.add('earned'); }, i * 250);
+                });
+                btns.innerHTML = '';
+                if (currentLevel < LEVELS.length - 1) {
+                    btns.innerHTML += '<button class="btn-primary btn-retry" onclick="Game.nextLevelTransition()">\u27A1\uFE0F LIVELLO SUCCESSIVO</button>';
+                } else {
+                    btns.innerHTML += '<button class="btn-primary btn-retry" onclick="Game.showFinalScreen()">\u{1F389} TUTTI COMPLETATI!</button>';
+                }
+                btns.innerHTML += '<button class="btn-primary" onclick="Game.startLevel(' + currentLevel + ')">\u{1F504} RIGIOCA</button>';
+                AudioSystem.win(); spawnConfetti();
+            } else {
+                icon.textContent = '\u{1F605}';
+                title.textContent = 'Ops! Sequenza sbagliata...';
+                var requiredOrder = req.map(function(c) { return c.id; });
+                var wrongMsg = '';
+                for (var j = 0; j < slots.length; j++) {
+                    if (slots[j] !== requiredOrder[j]) {
+                        var comp = level.components.find(function(c) { return c.id === slots[j]; });
+                        var correctComp = req[j];
+                        if (comp && comp.isDistractor) {
+                            wrongMsg = '\u{1F6A8} Hai usato "' + comp.name + '" che \u00E8 una TRAPPOLA! Rimuovilo! ';
+                        } else {
+                            wrongMsg = 'Al posto ' + (j + 1) + ' hai messo "' + (comp ? comp.name : '?') + '", ma serve "' + (correctComp ? correctComp.name : '?') + '". ';
+                        }
+                        break;
+                    }
+                }
+                message.textContent = wrongMsg || 'Ordine non corretto. Rivedi la sequenza!';
+                starsEl.querySelectorAll('.star').forEach(function(s) { s.classList.remove('earned'); });
+                btns.innerHTML = '<button class="btn-primary btn-review" onclick="Game.showReview()">\uD83D\uDCCB RIVEDI SEQUENZA</button><button class="btn-primary btn-retry" onclick="Game.goToPlanning()">\u{1F504} RIPROVA</button>';
+                AudioSystem.lose();
+            }
+            showScreen('result');
+        }
+
+        function nextLevelTransition() {
+            AudioSystem.transition();
+            var trans = document.getElementById('level-transition');
+            var content = document.getElementById('trans-content');
+            var nextIdx = currentLevel + 1;
+            var nextLevel = LEVELS[nextIdx];
+            trans.classList.add('active');
+            content.innerHTML = '<div class="trans-robot">' + ROBOT_SVG[nextLevel.id] + '</div><span class="trans-icon">' + nextLevel.icon + '</span><div class="trans-title">Livello ' + (nextIdx + 1) + '</div><div class="trans-subtitle">' + nextLevel.name + ' ' + getDifficultyLabel(nextLevel.difficulty) + '</div><div class="trans-progress"><div class="trans-progress-bar"></div></div>';
+            var overlay = trans.querySelector('.level-transition-overlay');
+            for (var i = 0; i < 25; i++) {
+                var p = document.createElement('div');
+                p.className = 'trans-particle';
+                var colors = ['#00e5ff','#d500f9','#ff9100','#00e676'];
+                p.style.background = colors[Math.floor(Math.random() * colors.length)];
+                p.style.left = (Math.random() * 100) + '%';
+                p.style.top = (Math.random() * 100) + '%';
+                p.style.setProperty('--tx', ((Math.random() - 0.5) * 80) + 'px');
+                p.style.setProperty('--ty', ((Math.random() - 0.5) * 80) + 'px');
+                p.style.animationDelay = (Math.random() * 1) + 's';
+                overlay.appendChild(p);
+            }
+            setTimeout(function() {
+                trans.classList.remove('active');
+                overlay.querySelectorAll('.trans-particle').forEach(function(p) { p.remove(); });
+                startLevel(nextIdx);
+            }, 2800);
+        }
+
+        function showReview() {
+            AudioSystem.review();
+            var level = LEVELS[currentLevel];
+            var overlay = document.getElementById('review-overlay');
+            var steps = document.getElementById('review-steps');
+            steps.innerHTML = '';
+            var correctOrder = getRequiredComponents(level).slice().sort(function(a, b) { return a.order - b.order; });
+            correctOrder.forEach(function(comp, i) {
+                var step = document.createElement('div');
+                step.className = 'review-step';
+                step.innerHTML = '<span class="step-num">' + (i + 1) + '</span>' + comp.svg + '<div class="step-info"><div class="step-name">' + comp.name + '</div><div class="step-desc">' + comp.desc + '</div></div>';
+                steps.appendChild(step);
+                setTimeout(function() { step.classList.add('visible'); }, 300 + i * 400);
+            });
+            var distractors = level.components.filter(function(c) { return c.isDistractor; });
+            if (distractors.length > 0) {
+                var sep = document.createElement('div');
+                sep.style.cssText = 'text-align:center;color:#ff5252;font-size:0.8rem;margin:10px 0;font-weight:bold;';
+                sep.textContent = '\u26A0\uFE0F TRAPPE (non usare!)';
+                steps.appendChild(sep);
+                distractors.forEach(function(comp) {
+                    var step = document.createElement('div');
+                    step.className = 'review-step';
+                    step.style.borderColor = 'rgba(255,82,82,0.3)';
+                    step.style.background = 'rgba(255,82,82,0.05)';
+                    step.innerHTML = '<span class="step-num" style="background:#ff5252;">\u2715</span>' + comp.svg + '<div class="step-info"><div class="step-name" style="color:#ff8a80;">' + comp.name + '</div><div class="step-desc">\u274C Non serve per questa missione!</div></div>';
+                    steps.appendChild(step);
+                    setTimeout(function() { step.classList.add('visible'); }, 300 + (correctOrder.length + distractors.indexOf(comp)) * 400);
+                });
+            }
+            overlay.classList.add('active');
+        }
+
+        function closeReview() {
+            AudioSystem.click();
+            document.getElementById('review-overlay').classList.remove('active');
+            document.querySelectorAll('.review-step').forEach(function(s) { s.classList.remove('visible'); });
+        }
+
+        function showFinalScreen() {
+            var totalStars = levelStars.reduce(function(a, b) { return a + b; }, 0);
+            var card = document.getElementById('result-card');
+            card.className = 'result-card win';
+            document.getElementById('result-icon').textContent = '\u{1F389}';
+            document.getElementById('result-title').textContent = 'Complimenti, Super Architetto!';
+            document.getElementById('result-message').textContent = 'Hai completato tutti i ' + LEVELS.length + ' livelli con ' + totalStars + ' stelle!';
+            var starsEl = document.getElementById('stars-display');
+            starsEl.innerHTML = '';
+            for (var i = 0; i < Math.min(totalStars, 20); i++) {
+                starsEl.innerHTML += '<span class="star earned">\u2B50</span>';
+            }
+            document.getElementById('result-buttons').innerHTML = '<button class="btn-primary" onclick="Game.resetAll()">\uD83C\uDFE0 MENU</button>';
+            showScreen('result');
+            AudioSystem.win(); spawnConfetti();
+        }
+
+        function resetAll() {
+            currentLevel = 0; levelAttempts = 0; levelStars = [];
+            startLevel(0);
+        }
+
+        function init() {
+            DragDropManager.init();
+            initBackground();
+            startLevel(0);
+        }
+
+        return {
+            init: init, startLevel: startLevel, goToPlanning: goToPlanning,
+            placeComponent: placeComponent, removeComponent: removeComponent,
+            launchMission: launchMission, showReview: showReview,
+            closeReview: closeReview, nextLevelTransition: nextLevelTransition,
+            showFinalScreen: showFinalScreen, resetAll: resetAll
+        };
+    })();
+
+    /* ============================================================
+       SFONDO ANIMATO
+       ============================================================ */
+    function initBackground() {
+        var canvas = document.getElementById('bg-canvas');
+        var ctx = canvas.getContext('2d');
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        resize();
+        window.addEventListener('resize', resize);
+        var particles = [];
+        for (var i = 0; i < 35; i++) {
+            particles.push({
+                x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+                size: Math.random() * 2 + 0.5,
+                speedX: (Math.random() - 0.5) * 0.3, speedY: (Math.random() - 0.5) * 0.3,
+                color: ['#00e5ff','#d500f9','#ff9100'][Math.floor(Math.random() * 3)],
+                alpha: Math.random() * 0.35 + 0.05
+            });
+        }
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = 'rgba(0,229,255,0.025)';
+            ctx.lineWidth = 1;
+            var gs = 50;
+            for (var x = 0; x < canvas.width; x += gs) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+            for (var y = 0; y < canvas.height; y += gs) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+            particles.forEach(function(p) {
+                p.x += p.speedX; p.y += p.speedY;
+                if (p.x < 0) p.x = canvas.width; if (p.x > canvas.width) p.x = 0;
+                if (p.y < 0) p.y = canvas.height; if (p.y > canvas.height) p.y = 0;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = p.color; ctx.globalAlpha = p.alpha; ctx.fill(); ctx.globalAlpha = 1;
+            });
+            requestAnimationFrame(draw);
+        }
+        draw();
+    }
+
+    /* ============================================================
+       CONFETTI
+       ============================================================ */
+    function spawnConfetti() {
+        var container = document.getElementById('confetti-container');
+        container.innerHTML = '';
+        var colors = ['#00e5ff','#d500f9','#ff9100','#00e676','#ff5252','#ffab00','#e040fb'];
+        for (var i = 0; i < 50; i++) {
+            var c = document.createElement('div');
+            c.className = 'confetti';
+            c.style.left = (Math.random() * 100) + '%';
+            c.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+            c.style.animationDuration = (2 + Math.random() * 3) + 's';
+            c.style.animationDelay = (Math.random() * 2) + 's';
+            c.style.width = (6 + Math.random() * 8) + 'px';
+            c.style.height = (6 + Math.random() * 8) + 'px';
+            c.style.borderRadius = (Math.random() > 0.5 ? '50%' : '2px');
+            container.appendChild(c);
+        }
+        setTimeout(function() { container.innerHTML = ''; }, 5500);
+    }
+
+    /* ============================================================
+       AVVIO
+       ============================================================ */
+    document.addEventListener('DOMContentLoaded', function() { Game.init(); });
+    </script>
+</body>
+</html>
